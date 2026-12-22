@@ -34885,17 +34885,21 @@ private fun ShiftKeyLabel(visual: KeyVisual, settings: KeyboardSettings, fontSca
             else -> LetterLabelSp
         }
         val fit = remember(visual.label, baseSize, fontScale) { LabelFit() }
+        val fitScale = fit.scale
+        val onTextLayout = remember(fit, fitScale) {
+            { result: TextLayoutResult -> fit.onLayout(result, fitScale) }
+        }
         Text(
             text = visual.label,
             modifier = Modifier.hiddenWhileFitting(fit),
-            fontSize = (baseSize * fontScale * fit.scale).sp,
+            fontSize = (baseSize * fontScale * fitScale).sp,
             fontFamily = keyOwnFontFamily(visual.fontAxes),
             fontWeight = if (visual.bold ?: settings.accessibility.boldLabels) FontWeight.Bold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            onTextLayout = fit::onLayout,
+            onTextLayout = onTextLayout,
         )
     }
 }
@@ -34916,10 +34920,18 @@ private fun ShiftKeyLabel(visual: KeyVisual, settings: KeyboardSettings, fontSca
  * settled (#1743). So the step is worked out from how far the text overflows,
  * which lands in one go, and [pending] keeps the label off screen until the
  * layout that fits; see [hiddenWhileFitting].
+ *
+ * Every decision is taken against [laidOutScale], the scale [result] was
+ * actually measured at, rather than [scale], the one asked of the next
+ * composition: two measure passes before recomposition (a transient short or
+ * narrow pass as the window comes up, then the real one) otherwise saw
+ * `scale < 1f`, put `scale` back to `1f` — the value already composed — and
+ * returned with [pending] still true, so `Text` never laid out again and the
+ * label stayed blank.
  * Read in the layout callback alone, so a label that fits pays nothing.
  */
 @Stable
-private class LabelFit {
+internal class LabelFit {
     var scale by mutableFloatStateOf(1f)
         private set
     /** A size this label must not be drawn at is still laid out. */
@@ -34928,31 +34940,74 @@ private class LabelFit {
     private var shrunkForWidth = Int.MAX_VALUE
     private var shrunkForHeight = Int.MAX_VALUE
 
-    fun onLayout(result: TextLayoutResult) {
+    fun onLayout(result: TextLayoutResult, laidOutScale: Float) {
         val room = result.layoutInput.constraints
-        if (scale < 1f && (room.maxWidth > shrunkForWidth || room.maxHeight > shrunkForHeight)) {
-            scale = 1f
-            shrunkForWidth = Int.MAX_VALUE
-            shrunkForHeight = Int.MAX_VALUE
+        val natural = result.multiParagraph
+        onLayout(
+            maxWidth = room.maxWidth,
+            maxHeight = room.maxHeight,
+            laidOutScale = laidOutScale,
+            didOverflowWidth = result.didOverflowWidth,
+            didOverflowHeight = result.didOverflowHeight,
+            intrinsicWidth = natural.intrinsics.maxIntrinsicWidth,
+            intrinsicHeight = natural.height,
+        )
+    }
+
+    internal fun onLayout(
+        maxWidth: Int,
+        maxHeight: Int,
+        laidOutScale: Float,
+        didOverflowWidth: Boolean,
+        didOverflowHeight: Boolean,
+        intrinsicWidth: Float,
+        intrinsicHeight: Float,
+    ) {
+        if (maxWidth <= 0 || maxHeight <= 0) {
+            if (scale != laidOutScale) scale = laidOutScale
+            if (pending) pending = false
             return
         }
-        if (!result.hasVisualOverflow || scale <= MinLabelFitScale) {
+        val overflowed = didOverflowWidth || didOverflowHeight
+        if (!overflowed) {
+            if (laidOutScale < 1f && (maxWidth > shrunkForWidth || maxHeight > shrunkForHeight)) {
+                scale = 1f
+                shrunkForWidth = Int.MAX_VALUE
+                shrunkForHeight = Int.MAX_VALUE
+            } else {
+                if (scale != laidOutScale) scale = laidOutScale
+                if (laidOutScale >= 1f) {
+                    shrunkForWidth = Int.MAX_VALUE
+                    shrunkForHeight = Int.MAX_VALUE
+                }
+            }
+            if (pending) pending = false
+            return
+        }
+        if (laidOutScale <= MinLabelFitScale) {
+            if (scale != MinLabelFitScale) scale = MinLabelFitScale
+            if (didOverflowWidth) shrunkForWidth = minOf(shrunkForWidth, maxWidth)
+            if (didOverflowHeight) shrunkForHeight = minOf(shrunkForHeight, maxHeight)
             if (pending) pending = false
             return
         }
         var ratio = 1f
-        val natural = result.multiParagraph
-        if (result.didOverflowWidth && natural.intrinsics.maxIntrinsicWidth > 0f) {
-            ratio = minOf(ratio, room.maxWidth / natural.intrinsics.maxIntrinsicWidth)
+        if (didOverflowWidth && intrinsicWidth > 0f) {
+            ratio = minOf(ratio, maxWidth / intrinsicWidth)
         }
-        if (result.didOverflowHeight && natural.height > 0f) {
-            ratio = minOf(ratio, room.maxHeight / natural.height)
+        if (didOverflowHeight && intrinsicHeight > 0f) {
+            ratio = minOf(ratio, maxHeight / intrinsicHeight)
         }
         // A hair under the exact ratio, as glyph shaping does not scale quite
         // linearly; never less than the old step, so a label always settles.
-        scale = minOf(scale * ratio * 0.98f, scale - 0.02f).coerceAtLeast(MinLabelFitScale)
-        shrunkForWidth = room.maxWidth
-        shrunkForHeight = room.maxHeight
+        val next = minOf(laidOutScale * ratio * 0.98f, laidOutScale - 0.02f).coerceAtLeast(MinLabelFitScale)
+        if (laidOutScale >= 1f) {
+            shrunkForWidth = Int.MAX_VALUE
+            shrunkForHeight = Int.MAX_VALUE
+        }
+        if (didOverflowWidth) shrunkForWidth = minOf(shrunkForWidth, maxWidth)
+        if (didOverflowHeight) shrunkForHeight = minOf(shrunkForHeight, maxHeight)
+        scale = next
         // This layout is the too-big one: hidden until the next, which fits
         // or is at the floor, clears it.
         pending = true
@@ -35344,7 +35399,8 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                     LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(outline, blurRadius = outlinePx))
                 }
                 val halfScale = if (divided) DividedLabelScale else 1f
-                val labelSize = (baseSize * fontScale * halfScale * (if (strip) 1f else fit.scale)).sp
+                val fitScale = if (strip) 1f else fit.scale
+                val labelSize = (baseSize * fontScale * halfScale * fitScale).sp
                 val labelWeight = if (visual.bold ?: settings.accessibility.boldLabels) FontWeight.Bold else FontWeight.Medium
                 // The theme's font motion redraws this label at its moving
                 // axes and size: axes on a variable font, size on any. See fontMorph.
@@ -35358,6 +35414,13 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                     )
                 } else {
                     Modifier
+                }
+                val onTextLayout = if (strip) {
+                    null
+                } else {
+                    remember(fit, fitScale) {
+                        { result: TextLayoutResult -> fit.onLayout(result, fitScale) }
+                    }
                 }
                 Text(
                     text = text,
@@ -35380,7 +35443,7 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                             vertical = if (endArms) FlickArmInsetDp else 0.dp,
                         )
                         // Ahead of the font motion, which draws its own text.
-                        .hiddenWhileFitting(fit)
+                        .then(if (strip) Modifier else Modifier.hiddenWhileFitting(fit))
                         .then(morph),
                     fontSize = labelSize,
                     // A single-key style's own axes; null keeps the board's face.
@@ -35390,7 +35453,7 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                     maxLines = 1,
                     softWrap = false,
                     overflow = if (strip || singleGlyph) TextOverflow.Visible else TextOverflow.Ellipsis,
-                    onTextLayout = { if (!strip) fit.onLayout(it) },
+                    onTextLayout = onTextLayout,
                 )
             }
             // Corner hint: a named icon if the key carries one, otherwise the

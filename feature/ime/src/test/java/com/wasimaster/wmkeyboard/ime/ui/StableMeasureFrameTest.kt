@@ -101,6 +101,15 @@ class StableMeasureFrameTest {
         assertEquals(2400, content.lastRoom)
     }
 
+    @Test
+    fun `window becoming visible again forgets the held height immediately`() {
+        holding(board = 800, band = 350)
+        assertEquals(1090, traversal(1220, 1090))
+        frame.dispatchWindowVisibilityChanged(View.VISIBLE)
+        assertEquals(1150, traversal(1220, 1150))
+        assertEquals(1150, content.measuredHeight)
+    }
+
     private companion object {
         const val WIDTH = 1000
     }

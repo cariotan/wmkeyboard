@@ -14138,6 +14138,10 @@ open class WMKeyboardService : InputMethodService() {
      */
     override fun onWindowHidden() {
         super.onWindowHidden()
+        // A late hide callback arriving after a rapid re-show has already
+        // started and shown the window again must not stop the live Recomposer
+        // or disconnect _shownState under a visible keyboard.
+        if (keyboardVisible && isInputViewShown && window?.isShowing == true) return
         OnyxInkLifecycle.suspendAll()
         // Nothing of the keyboard's is on screen for Back to close, and a
         // callback left registered would still be ahead of the app's own

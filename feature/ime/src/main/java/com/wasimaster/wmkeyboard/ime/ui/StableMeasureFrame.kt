@@ -232,9 +232,11 @@ internal class StableMeasureFrame(
      * no longer holds; see the class comment.
      */
     fun onShownAgain() {
-        if (ceiling > 0) DebugLog.i(LOG_TAG, "forgot the window hold of ${ceiling}px")
+        val hadCeiling = ceiling > 0
+        if (hadCeiling) DebugLog.i(LOG_TAG, "forgot the window hold of ${ceiling}px")
         ceiling = 0
         ceilingUnder = 0
+        if (hadCeiling) requestLayout()
     }
 
     private fun stableHeightSpec(offered: Int): Int {
@@ -349,6 +351,14 @@ internal class StableMeasureFrame(
         super.onAttachedToWindow()
         onShownAgain()
         requestApplyInsets()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            freshTraversal = true
+            onShownAgain()
+        }
     }
 
     // The four stages of an insets animation stop here rather than going on to
