@@ -11451,6 +11451,9 @@ private class ToolDragController : AppCarry {
     /** Whether the tool in flight was picked up off the second toolbar (#1217). */
     private var fromSecond = false
     val draggingFromSecond: Boolean get() = fromSecond
+    /** Stored index in [secondCurrent] of the tool picked up off the second toolbar, or null. */
+    var fromSecondIndex: Int? = null
+        private set
     var toolbarBounds: Rect? = null
     /**
      * Insertion slot on the second toolbar (#1217) under the finger, or null
@@ -11462,17 +11465,18 @@ private class ToolDragController : AppCarry {
     var secondBounds: Rect? = null
     /** The second toolbar's stored tools, in order: every commit to it is a rewrite of this. */
     var secondCurrent: List<ToolKey> = emptyList()
-    /** The subset of [secondCurrent] the row draws; slots count against it, as [visibleTools] does on the bar. */
-    var secondVisible: List<ToolKey> = emptyList()
+    /** The subset of [secondCurrent] the row draws, paired with each item's stored index. */
+    var secondVisible: List<Pair<Int, ToolKey>> = emptyList()
     /** Whether the second toolbar lays its tools out right-to-left, as [barRtl]. */
     var secondRtl: Boolean = false
     /**
      * Each second-toolbar tool's centre across the screen, in root
-     * coordinates, as last laid out. The row packs or spreads, and scrolls
-     * when it is full, so the slot is counted from where the tools really are
-     * rather than from a share of the row's width.
+     * coordinates, as last laid out, keyed by stored index so duplicates keep
+     * distinct positions. The row packs or spreads, and scrolls when it is
+     * full, so the slot is counted from where the tools really are rather than
+     * from a share of the row's width.
      */
-    val secondCentres = CellCentres(vertical = false)
+    val secondCentres = CellCentres<Int>(vertical = false)
     /**
      * The toolbox's row of the buttons beside the suggestions
      * ([StripButtonsRow]): where its box is while it is on screen, what it
@@ -11484,7 +11488,7 @@ private class ToolDragController : AppCarry {
     var stripCurrent: StripButtons = StripButtons(emptyList(), emptyList())
     var stripShown: StripButtons = StripButtons(emptyList(), emptyList())
     var stripRtl: Boolean = false
-    val stripCentres = CellCentres(vertical = false)
+    val stripCentres = CellCentres<ToolKey>(vertical = false)
     /** Where on that row the dragged tool would land, or null when off it. */
     var stripSpot by mutableStateOf<StripButtons.Spot?>(null)
         private set
@@ -11553,13 +11557,13 @@ private class ToolDragController : AppCarry {
      */
     var barVertical: Boolean = false
     /** Each tool's centre down the screen in the column, in root coordinates. */
-    val columnCentres = CellCentres(vertical = true)
+    val columnCentres = CellCentres<ToolKey>(vertical = true)
     /**
      * Each tool's centre across the screen on the bar, in root coordinates:
      * where an app carried along the bar lands (#1258), and where a tool
      * dragged along a scrolling bar does (#1387).
      */
-    val rowCentres = CellCentres(vertical = false)
+    val rowCentres = CellCentres<ToolKey>(vertical = false)
 
     /**
      * Whether the bar's tools scroll (#1387), or stand packed at its far end
@@ -11838,10 +11842,12 @@ private class ToolDragController : AppCarry {
         fromSecondRow: Boolean = false,
         from: Offset = at,
         fromStripRow: Boolean = false,
+        fromSecondRowIndex: Int? = null,
     ) {
         dragging = tool
         fromToolbar = fromBar
         fromSecond = fromSecondRow
+        fromSecondIndex = if (fromSecondRow) fromSecondRowIndex else null
         fromStrip = fromStripRow
         lift = gapAt(from)
         position = at + lift
@@ -11853,6 +11859,7 @@ private class ToolDragController : AppCarry {
         draggingFolder = folder
         fromToolbar = false
         fromSecond = false
+        fromSecondIndex = null
         fromStrip = false
         // Off the toolbox, whose open panel leaves no gap.
         lift = Offset.Zero
@@ -11981,7 +11988,7 @@ private class ToolDragController : AppCarry {
             if (fromToolbar) onCommit(currentTools - tool)
             toolbox.onSecondRowChange(secondWith(tool, second))
         } else if (bar != null) {
-            if (fromSecond) toolbox.onSecondRowChange(secondCurrent - tool)
+            if (fromSecond) toolbox.onSecondRowChange(secondWithoutDragged(tool))
             onCommit(barWith(tool, bar))
         } else if (merge != null) {
             leaveRows(tool)
@@ -12014,7 +12021,17 @@ private class ToolDragController : AppCarry {
     /** Takes [tool] off whichever row it was picked up from: the bar or the second toolbar. */
     private fun leaveRows(tool: ToolKey) {
         if (fromToolbar) onCommit(currentTools - tool)
-        if (fromSecond) toolbox.onSecondRowChange(secondCurrent - tool)
+        if (fromSecond) toolbox.onSecondRowChange(secondWithoutDragged(tool))
+    }
+
+    /** [secondCurrent] with only the dragged second-toolbar entry removed. */
+    private fun secondWithoutDragged(tool: ToolKey): List<ToolKey> {
+        val idx = fromSecondIndex
+        return if (idx != null && idx in secondCurrent.indices && secondCurrent[idx] == tool) {
+            secondCurrent.toMutableList().apply { removeAt(idx) }
+        } else {
+            secondCurrent - tool
+        }
     }
 
     /**
@@ -12026,8 +12043,10 @@ private class ToolDragController : AppCarry {
         val row = secondBounds ?: return null
         val tool = dragging?.takeIf { it !is ToolKey.Folder } ?: return null
         if (!row.inflate(BarDropReach).contains(at)) return null
-        return (secondVisible - tool).count { other ->
-            val centre = secondCentres[other] ?: return@count false
+        val skipIndex = if (fromSecond) fromSecondIndex else null
+        return secondVisible.count { (storedIndex, _) ->
+            if (storedIndex == skipIndex) return@count false
+            val centre = secondCentres[storedIndex] ?: return@count false
             if (secondRtl) centre > at.x else centre < at.x
         }
     }
@@ -12062,11 +12081,20 @@ private class ToolDragController : AppCarry {
 
     /** The second toolbar's stored list with [tool] at display slot [slot]; [barWith]'s rule. */
     private fun secondWith(tool: ToolKey, slot: Int): List<ToolKey> {
-        val shown = secondVisible - tool
+        val skipIndex = if (fromSecond) fromSecondIndex else null
+        val shown = if (skipIndex != null) {
+            secondVisible.filterNot { it.first == skipIndex }
+        } else {
+            secondVisible
+        }
         val successor = shown.getOrNull(slot.coerceIn(0, shown.size))
-        val row = secondCurrent.toMutableList().apply { remove(tool) }
-        val at = successor?.let { row.indexOf(it) }?.takeIf { it >= 0 } ?: row.size
-        row.add(at, tool)
+        val row = secondCurrent.toMutableList()
+        var targetAt = successor?.first ?: row.size
+        if (skipIndex != null && skipIndex in row.indices) {
+            row.removeAt(skipIndex)
+            if (skipIndex < targetAt) targetAt--
+        }
+        row.add(targetAt.coerceIn(0, row.size), tool)
         return row
     }
 
@@ -12283,32 +12311,32 @@ private const val BarDropReach = 30f
  * A cell's centre is read when a drag asks for it, unclipped, so a tool
  * scrolled out of sight still counts where it really is.
  */
-private class CellCentres(private val vertical: Boolean) {
-    private val cells = HashMap<ToolKey, LayoutCoordinates>()
+private class CellCentres<K>(private val vertical: Boolean) {
+    private val cells = HashMap<K, LayoutCoordinates>()
 
-    fun put(tool: ToolKey, coords: LayoutCoordinates) {
-        cells[tool] = coords
+    fun put(key: K, coords: LayoutCoordinates) {
+        cells[key] = coords
     }
 
     fun clear() = cells.clear()
 
-    /** [tool]'s centre along the row's axis, in root coordinates, or null when it is not laid out. */
-    operator fun get(tool: ToolKey): Float? {
-        val coords = cells[tool]?.takeIf { it.isAttached } ?: return null
+    /** [key]'s centre along the row's axis, in root coordinates, or null when it is not laid out. */
+    operator fun get(key: K): Float? {
+        val coords = cells[key]?.takeIf { it.isAttached } ?: return null
         val at = coords.positionInRoot()
         return if (vertical) at.y + coords.size.height / 2f else at.x + coords.size.width / 2f
     }
 
-    /** Where [tool]'s cell starts and ends along the row's axis, in root coordinates, or null when it is not laid out. */
-    fun span(tool: ToolKey): ClosedFloatingPointRange<Float>? {
-        val coords = cells[tool]?.takeIf { it.isAttached } ?: return null
+    /** Where [key]'s cell starts and ends along the row's axis, in root coordinates, or null when it is not laid out. */
+    fun span(key: K): ClosedFloatingPointRange<Float>? {
+        val coords = cells[key]?.takeIf { it.isAttached } ?: return null
         val at = coords.positionInRoot()
         return if (vertical) at.y..(at.y + coords.size.height) else at.x..(at.x + coords.size.width)
     }
 
-    /** The centres of [tools] that are laid out. */
-    fun of(tools: List<ToolKey>): Map<ToolKey, Float> = buildMap {
-        for (tool in tools) get(tool)?.let { put(tool, it) }
+    /** The centres of [keys] that are laid out. */
+    fun of(keys: List<K>): Map<K, Float> = buildMap {
+        for (key in keys) get(key)?.let { put(key, it) }
     }
 }
 
@@ -12677,6 +12705,8 @@ private fun DraggableTool(
     holdDelayMs: Int = 0,
     /** Whether this is a second-toolbar button (#1217): a pick-up then comes off that row, not the bar. */
     fromSecondRow: Boolean = false,
+    /** Stored index in the second toolbar when [fromSecondRow] is true, so duplicates drag independently. */
+    fromSecondIndex: Int? = null,
     /** Whether this is one of the strip's buttons on their row in the toolbox ([StripButtonsRow]). */
     fromStripRow: Boolean = false,
     /**
@@ -12728,6 +12758,7 @@ private fun DraggableTool(
     // went on running the old one until something else restarted it (#31).
     // Not a key, since every press reads it again.
     val holdActionNow by rememberUpdatedState(holdAction)
+    val fromSecondIndexNow by rememberUpdatedState(fromSecondIndex)
     val swipeUpAction by rememberUpdatedState(onSwipeUp)
     val swipeUpArmed = onSwipeUp != null
     val swipeDownAction by rememberUpdatedState(onSwipeDown)
@@ -12933,6 +12964,7 @@ private fun DraggableTool(
                                     drag.start(
                                         tool, fromToolbar && !fromSecondRow, rootPos, fromSecondRow,
                                         from = downRoot, fromStripRow = fromStripRow,
+                                        fromSecondRowIndex = fromSecondIndexNow,
                                     )
                                 }
                                 // Nothing to move until the finger has travelled:
@@ -14494,10 +14526,12 @@ private fun SecondToolbarRow(
     val behavior = state.settings.toolbarBehavior
     val spread = behavior.greedy && !behavior.scrollable
     val labelMaxWidth = LocalKbTheme.current.toolWidthDp.takeIf { behavior.labelsFixedWidth }
-    val tools = secondToolbarTools(state)
+    val visibleEntries: List<Pair<Int, ToolKey>> = behavior.secondRowTools.mapIndexedNotNull { index, tool ->
+        if (toolShown(tool, state)) index to tool else null
+    }
     val rtl = toolbarReadsRtl(state)
     val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    drag.secondVisible = tools
+    drag.secondVisible = visibleEntries
     drag.secondCurrent = behavior.secondRowTools
     drag.secondRtl = rtl
     // Gone from the screen, the row is no drop target: a stale box would
@@ -14510,12 +14544,20 @@ private fun SecondToolbarRow(
     }
     // The drop preview, as on the bar: the dragged tool's cell moves to the
     // slot under the finger and draws washed out there (see [ToolbarRow]).
+    // Duplicates are allowed, so a tool arriving from outside previews as a
+    // new entry (-1) without removing an existing copy.
     val dragTool = drag.dragging
     val ghostSlot = drag.secondSlot
-    val displayTools: List<ToolKey> = if (dragTool != null && ghostSlot != null) {
-        (tools - dragTool).toMutableList().apply { add(ghostSlot.coerceIn(0, size), dragTool) }
+    val displayEntries: List<Pair<Int, ToolKey>> = if (dragTool != null && ghostSlot != null) {
+        val draggedIdx = if (drag.draggingFromSecond) drag.fromSecondIndex else null
+        val rest = if (draggedIdx != null) {
+            visibleEntries.filterNot { it.first == draggedIdx }
+        } else {
+            visibleEntries
+        }
+        rest.toMutableList().apply { add(ghostSlot.coerceIn(0, size), (draggedIdx ?: -1) to dragTool) }
     } else {
-        tools
+        visibleEntries
     }
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
         Row(
@@ -14535,7 +14577,7 @@ private fun SecondToolbarRow(
                 .then(if (spread) Modifier else Modifier.horizontalScroll(rememberScrollState())),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (displayTools.isEmpty()) {
+            if (displayEntries.isEmpty()) {
                 Text(
                     stringResource(R.string.ime_second_toolbar_empty),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -14548,8 +14590,8 @@ private fun SecondToolbarRow(
                         .padding(horizontal = 16.dp),
                 )
             }
-            for (tool in displayTools) {
-                key(tool) {
+            for ((storedIndex, tool) in displayEntries) {
+                key(storedIndex, tool) {
                     val cell = if (spread) {
                         Modifier.weight(1f).fillMaxHeight()
                     } else {
@@ -14560,11 +14602,12 @@ private fun SecondToolbarRow(
                         state = state,
                         drag = drag,
                         onToolTap = onToolTap,
-                        cell = cell.onPlaced { drag.secondCentres.put(tool, it) },
+                        cell = cell.onPlaced { drag.secondCentres.put(storedIndex, it) },
                         hint = null,
                         labelMaxWidthDp = labelMaxWidth,
                         inRow = true,
                         secondRow = true,
+                        secondRowIndex = storedIndex,
                     )
                 }
             }
@@ -14697,8 +14740,8 @@ private fun StripButtonsEnd(
     }
 }
 
-/** A second-toolbar button's place in the D-pad ring (#1217), apart from the same tool on the bar. */
-private data class SecondToolbarRingId(val tool: ToolKey)
+/** A second-toolbar button's place in the D-pad ring (#1217), apart from the same tool on the bar or a duplicate on the row. */
+private data class SecondToolbarRingId(val tool: ToolKey, val index: Int)
 
 /**
  * The pinned tools in a column down one side of the keys, for a phone on its
@@ -15545,6 +15588,8 @@ private fun PinnedToolCell(
     contentAlpha: () -> Float = { 1f },
     /** A second-toolbar button (#1217): drags off that row and has a D-pad target of its own. */
     secondRow: Boolean = false,
+    /** Stored index in the second toolbar when [secondRow] is true (-1 for an incoming drop preview). */
+    secondRowIndex: Int = -1,
 ) {
     // A pinned folder (#1497) holds its place among the tools, and drags and
     // holds as they do, but wears the folder's face.
@@ -15653,6 +15698,7 @@ private fun PinnedToolCell(
             },
             holdDelayMs = state.settings.toolbarBehavior.holdDelayMs,
             fromSecondRow = secondRow,
+            fromSecondIndex = if (secondRow && secondRowIndex >= 0) secondRowIndex else null,
             settingsOnLift = customizing,
         ) { dragModifier ->
             val paint = if (pinnedColors) toolAccentPaint(tool, state.settings) else null
@@ -15674,7 +15720,8 @@ private fun PinnedToolCell(
                 // A tool on both rows washes out only on the row it came
                 // off or is heading for.
                 ghost = tool == drag.dragging && when {
-                    secondRow -> drag.draggingFromSecond || drag.secondSlot != null
+                    secondRow -> (drag.draggingFromSecond && secondRowIndex == drag.fromSecondIndex) ||
+                        (!drag.draggingFromSecond && drag.secondSlot != null && secondRowIndex == -1)
                     else -> !drag.draggingFromSecond && !drag.draggingFromStrip || drag.barSlot != null
                 },
                 wide = true,
@@ -15693,7 +15740,7 @@ private fun PinnedToolCell(
                     .panelOrigin()
                     .then(
                         if (dpadRing) {
-                            Modifier.dpadTarget(if (secondRow) SecondToolbarRingId(tool) else tool.tool ?: tool) {
+                            Modifier.dpadTarget(if (secondRow) SecondToolbarRingId(tool, secondRowIndex) else tool.tool ?: tool) {
                                 drag.tap(tool, onToolTap)
                             }
                         } else {

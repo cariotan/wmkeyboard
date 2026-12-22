@@ -153,6 +153,13 @@ fun encodeToolKeys(keys: Iterable<ToolKey>): String = keys.distinct().joinToStri
 fun decodeToolKeys(csv: String?): List<ToolKey> =
     csv?.split(',')?.mapNotNull { ToolKey.of(it) }?.distinct().orEmpty()
 
+/** Like [encodeToolKeys], keeping duplicate entries in order (for the second toolbar). */
+fun encodeToolKeyList(keys: Iterable<ToolKey>): String = keys.joinToString(",") { it.token }
+
+/** The inverse of [encodeToolKeyList]; unknown names and malformed ids are dropped, duplicates kept. */
+fun decodeToolKeyList(csv: String?): List<ToolKey> =
+    csv?.split(',')?.mapNotNull { ToolKey.of(it) }.orEmpty()
+
 /**
  * [keys] with every entry of plugin [pluginId] gone. What uninstalling a
  * plugin does to each stored list, so its entry disappears cleanly.

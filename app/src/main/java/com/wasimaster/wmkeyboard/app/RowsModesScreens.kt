@@ -1271,6 +1271,7 @@ internal fun <T> ReorderableColumn(
     onReorder: (List<T>) -> Unit,
     modifier: Modifier = Modifier,
     onDelete: ((T) -> Unit)? = null,
+    onDeleteAt: ((Int) -> Unit)? = null,
     keepLast: Boolean = true,
     rowHeight: Dp = ReorderRowHeight,
     content: (@Composable RowScope.(T) -> Unit)? = null,
@@ -1321,7 +1322,11 @@ internal fun <T> ReorderableColumn(
                     rowHeight = rowHeight,
                     position = index + 1,
                     label = label(item),
-                    onDelete = onDelete?.let { delete -> { delete(item) } },
+                    onDelete = when {
+                        onDeleteAt != null -> { { onDeleteAt(liveIndex) } }
+                        onDelete != null -> { { onDelete(item) } }
+                        else -> null
+                    },
                     deletable = !keepLast || working.size > 1,
                     handle = Modifier.pointerInput(rowPx) {
                         detectDragGestures(

@@ -18813,7 +18813,7 @@ class SettingsRepository(private val context: Context) {
             backHoldDelayMs = p[TOOLBAR_BACK_HOLD_DELAY] ?: defaults.toolbarBehavior.backHoldDelayMs,
             secondRow = p[TOOLBAR_SECOND_ROW] ?: defaults.toolbarBehavior.secondRow,
             // Enum names before plugins could go on it, which decode the same.
-            secondRowTools = p[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeys)
+            secondRowTools = p[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeyList)
                 ?: defaults.toolbarBehavior.secondRowTools,
             secondRowHeightDp = p[TOOLBAR_SECOND_ROW_HEIGHT] ?: defaults.toolbarBehavior.secondRowHeightDp,
             statusIcons = StatusIconPrefs.read(p, defaults.toolbarBehavior.statusIcons),
@@ -20073,14 +20073,14 @@ class SettingsRepository(private val context: Context) {
             prefs[TOOLBAR_TOOLS] = encodeToolKeys(nextBar)
             prefs[TOOLBOX_ORDER] = encodeToolKeys(nextOrder)
             // The second toolbar (#1217) holds it only while that is the place.
-            val second = prefs[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeys)
+            val second = prefs[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeyList)
                 ?: SettingsDefaults.toolbarBehavior.secondRowTools
             val nextSecond = if (place == PluginToolPlace.SECOND_ROW) {
                 if (key in second) second else second + key
             } else {
-                second - key
+                second.filterNot { it == key }
             }
-            if (nextSecond != second) prefs[TOOLBAR_SECOND_ROW_TOOLS] = encodeToolKeys(nextSecond)
+            if (nextSecond != second) prefs[TOOLBAR_SECOND_ROW_TOOLS] = encodeToolKeyList(nextSecond)
             // Shown again: a hide from the grid was for the tool it was then.
             val hidden = decodeToolKeys(prefs[TOOLBOX_HIDDEN_TOOLS])
             if (key in hidden) {
@@ -20117,14 +20117,15 @@ class SettingsRepository(private val context: Context) {
      */
     suspend fun removePluginTool(pluginId: String) =
         editPrefs { prefs ->
-            fun rewrite(pref: Preferences.Key<String>) {
+            fun rewrite(pref: Preferences.Key<String>, keepDuplicates: Boolean = false) {
                 val raw = prefs[pref] ?: return
-                val kept = decodeToolKeys(raw).withoutPlugin(pluginId)
-                prefs[pref] = encodeToolKeys(kept)
+                val decoded = if (keepDuplicates) decodeToolKeyList(raw) else decodeToolKeys(raw)
+                val kept = decoded.withoutPlugin(pluginId)
+                prefs[pref] = if (keepDuplicates) encodeToolKeyList(kept) else encodeToolKeys(kept)
             }
             rewrite(TOOLBAR_TOOLS)
             rewrite(TOOLBOX_ORDER)
-            rewrite(TOOLBAR_SECOND_ROW_TOOLS)
+            rewrite(TOOLBAR_SECOND_ROW_TOOLS, keepDuplicates = true)
             val hidden = decodeToolKeys(prefs[TOOLBOX_HIDDEN_TOOLS]).withoutPlugin(pluginId)
             if (hidden.isEmpty()) prefs.remove(TOOLBOX_HIDDEN_TOOLS) else prefs[TOOLBOX_HIDDEN_TOOLS] = encodeToolKeys(hidden)
             val folders = decodeToolboxFolders(prefs[TOOLBOX_FOLDERS]).withoutPlugin(pluginId)
@@ -20194,9 +20195,10 @@ class SettingsRepository(private val context: Context) {
         // The lists a folder never sits in: the second toolbar holds tools only.
         for (pref in listOf(TOOLBOX_ORDER, TOOLBAR_SECOND_ROW_TOOLS, TOOLBOX_HIDDEN_TOOLS)) {
             val raw = prefs[pref] ?: continue
-            val list = decodeToolKeys(raw)
+            val keepDuplicates = pref == TOOLBAR_SECOND_ROW_TOOLS
+            val list = if (keepDuplicates) decodeToolKeyList(raw) else decodeToolKeys(raw)
             val kept = list.withoutFolders()
-            if (kept != list) prefs[pref] = encodeToolKeys(kept)
+            if (kept != list) prefs[pref] = if (keepDuplicates) encodeToolKeyList(kept) else encodeToolKeys(kept)
         }
         prefs[KEYBOARD_MODES]?.let { KeyboardModeCodec.decodeList(it) }?.let { modes ->
             val placed = modes.map { mode ->
@@ -22363,23 +22365,23 @@ class SettingsRepository(private val context: Context) {
         editPrefs { prefs ->
             prefs[TOOLBAR_SECOND_ROW] = value
             if (value) {
-                val tools = prefs[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeys)
+                val tools = prefs[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeyList)
                     ?: SettingsDefaults.toolbarBehavior.secondRowTools
                 enableToolsIn(prefs, tools.builtinTools())
             }
         }
 
     /**
-     * The second toolbar's tools, in order. A tool new to the row is switched
-     * on under Tools as well, for the reason [setSecondToolbar] gives.
+     * The second toolbar's tools, in order (duplicates allowed). A tool new to
+     * the row is switched on under Tools as well, for the reason
+     * [setSecondToolbar] gives.
      */
     suspend fun setSecondToolbarTools(value: List<ToolKey>) =
         editPrefs { prefs ->
-            val tools = value.distinct()
-            val before = prefs[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeys)
+            val before = prefs[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeyList)
                 ?: SettingsDefaults.toolbarBehavior.secondRowTools
-            prefs[TOOLBAR_SECOND_ROW_TOOLS] = encodeToolKeys(tools)
-            enableToolsIn(prefs, (tools - before.toSet()).builtinTools())
+            prefs[TOOLBAR_SECOND_ROW_TOOLS] = encodeToolKeyList(value)
+            enableToolsIn(prefs, (value.distinct() - before.toSet()).builtinTools())
         }
 
     /** The second toolbar's own height (#1545); 0 follows the toolbar's. */

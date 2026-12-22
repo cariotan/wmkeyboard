@@ -2,6 +2,8 @@ package com.wasimaster.wmkeyboard.ime.ui
 
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.settings.contains
+import com.wasimaster.wmkeyboard.core.settings.decodeToolKeyList
+import com.wasimaster.wmkeyboard.core.settings.encodeToolKeyList
 import com.wasimaster.wmkeyboard.core.settings.key
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import org.junit.Assert.assertEquals
@@ -50,5 +52,19 @@ class SecondToolbarToolboxTest {
             ),
         )
         assertTrue(secondToolbarShown(empty))
+    }
+
+    @Test
+    fun duplicateToolsStayInOrderOnTheSecondToolbar() {
+        val base = state(on = true)
+        val dupes = listOf(ToolbarTool.COPY.key, ToolbarTool.PASTE.key, ToolbarTool.COPY.key)
+        val s = base.copy(
+            settings = base.settings.copy(
+                toolbarBehavior = base.settings.toolbarBehavior.copy(secondRowTools = dupes),
+            ),
+        )
+        assertEquals(dupes, secondToolbarTools(s))
+        assertEquals(dupes, decodeToolKeyList(encodeToolKeyList(dupes)))
+        assertEquals(dupes, decodeToolKeyList("COPY,UNKNOWN_TOOL,PASTE,COPY"))
     }
 }

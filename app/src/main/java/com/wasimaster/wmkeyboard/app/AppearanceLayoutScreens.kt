@@ -1213,8 +1213,9 @@ internal fun AppearanceToolbarSettings(
                     current = null,
                     // Not the action-only tools: they are never drawn as a
                     // button, so one picked here would leave a gap in the row.
+                    // Duplicates are allowed on the second toolbar.
                     options = ToolbarTool.entries.filter {
-                        isSupportedTool(it) && it !in ActionOnlyTools && it.key !in tools
+                        isSupportedTool(it) && it !in ActionOnlyTools
                     },
                     onDismiss = { picking = false },
                     onPick = { picked ->
@@ -1243,7 +1244,13 @@ internal fun AppearanceToolbarSettings(
                     }
                 },
                 onReorder = { order -> scope.launch { repository.setSecondToolbarTools(order) } },
-                onDelete = { tool -> scope.launch { repository.setSecondToolbarTools(tools - tool) } },
+                onDeleteAt = { index ->
+                    if (index in tools.indices) {
+                        scope.launch {
+                            repository.setSecondToolbarTools(tools.toMutableList().apply { removeAt(index) })
+                        }
+                    }
+                },
                 keepLast = false,
             )
         }
