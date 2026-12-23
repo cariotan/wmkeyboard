@@ -897,6 +897,14 @@ internal fun TypingWritingSettings(
                 default = SettingsDefaults.autoText.capitalize,
             ) { scope.launch { repository.setAutoCapitalize(it) } }
         }
+        item(visible = capitalizeOn, level = SettingLevel.ADVANCED) {
+            TextFieldSetting(
+                label = stringResource(R.string.typing_auto_capitalize_sentence_marks_title),
+                value = settings.watch { it.autoText.capitalizeSentenceMarks },
+                hint = stringResource(R.string.typing_auto_capitalize_sentence_marks_hint),
+                default = SettingsDefaults.autoText.capitalizeSentenceMarks,
+            ) { repository.setCapitalizeSentenceMarks(it) }
+        }
         item(visible = capitalizeOn, level = SettingLevel.STANDARD) {
             ToggleSetting(
                 R.string.typing_auto_capitalize_words_title,

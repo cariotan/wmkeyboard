@@ -3788,6 +3788,12 @@ data class AutoTextSettings(
      */
     val capitalizeAfterMarks: String = WordParts.MARKS,
     /**
+     * Extra marks after which [capitalize] turns Shift on in normal sentence
+     * mode, immediately or after a space (for example `{` so `{Word` and
+     * `{ Word` both start with a capital). Empty by default.
+     */
+    val capitalizeSentenceMarks: String = "",
+    /**
      * Sentence capitals in a text field that asks for none (#1341): many
      * apps never set the flag, and their fields started in lower case. Not
      * in an email address, a web address, a password or a list filter.
@@ -17511,6 +17517,7 @@ class SettingsRepository(private val context: Context) {
             capitalizeWords = p[AUTO_CAPITALIZE_WORDS] ?: defaults.autoText.capitalizeWords,
             capitalizeWordParts = p[AUTO_CAPITALIZE_WORD_PARTS] ?: defaults.autoText.capitalizeWordParts,
             capitalizeAfterMarks = WordPartsPrefs.marks(p) ?: defaults.autoText.capitalizeAfterMarks,
+            capitalizeSentenceMarks = WordPartsPrefs.sentenceMarks(p) ?: defaults.autoText.capitalizeSentenceMarks,
             capitalizeAnyField = p[AUTO_CAPITALIZE_ANY_FIELD] ?: defaults.autoText.capitalizeAnyField,
             // "1:com.example" is sentence capitals only, "0:com.example" none.
             capitalsByApp = p[CAPITALS_BY_APP]?.mapNotNull { entry ->
@@ -27060,6 +27067,10 @@ class SettingsRepository(private val context: Context) {
     /** [AutoTextSettings.capitalizeAfterMarks] (#1621). Cleared, the built-in marks come back. */
     suspend fun setCapitalizeAfterMarks(value: String) =
         editPrefs { WordPartsPrefs.setMarks(it, value) }
+
+    /** [AutoTextSettings.capitalizeSentenceMarks]. */
+    suspend fun setCapitalizeSentenceMarks(value: String) =
+        editPrefs { WordPartsPrefs.setSentenceMarks(it, value) }
 
     suspend fun setAutoCapitalizeWordParts(value: Boolean) =
         editPrefs { it[AUTO_CAPITALIZE_WORD_PARTS] = value }

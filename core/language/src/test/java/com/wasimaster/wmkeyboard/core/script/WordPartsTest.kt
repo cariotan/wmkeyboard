@@ -40,4 +40,15 @@ class WordPartsTest {
         assertFalse(WordParts.opensPart("a|"))
         assertFalse(WordParts.opensPart("well-", marks = "|"))
     }
+
+    @Test
+    fun `extra sentence marks capitalize immediately or after a space`() {
+        for (text in listOf("{", "{ ", "hello {", "hello { ", "hello {\t", "note: ")) {
+            assertTrue(text, WordParts.opensSentenceAfterMark(text, marks = "{:"))
+        }
+        for (text in listOf("", "hello", "{a", "{ a", "{}", "{\n", "hello.")) {
+            assertFalse(text, WordParts.opensSentenceAfterMark(text, marks = "{:"))
+        }
+        assertFalse(WordParts.opensSentenceAfterMark("{", marks = ""))
+    }
 }

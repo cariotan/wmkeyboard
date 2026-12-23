@@ -28,4 +28,16 @@ object WordParts {
         if (mark.isDigit() || mark !in MARKS) return true
         return end >= 2 && text[end - 2].isLetterOrDigit()
     }
+
+    /**
+     * Whether [text] read up to [end] stops right after one of the user's
+     * extra capitalizing [marks], with or without horizontal spaces between
+     * the mark and the caret (so `{Word` and `{ Word` both capitalize).
+     */
+    fun opensSentenceAfterMark(text: CharSequence, marks: String, end: Int = text.length): Boolean {
+        if (marks.isEmpty() || end < 1 || end > text.length) return false
+        var i = end
+        while (i > 0 && (text[i - 1] == ' ' || text[i - 1] == '\t')) i--
+        return i > 0 && text[i - 1] in marks
+    }
 }

@@ -19337,6 +19337,8 @@ open class WMKeyboardService : InputMethodService() {
                 // offering to rewrite a word two sentences back is a trap.
                 clearUndoChip()
                 maybeAutoCapitalize()
+            } else if (text.length == 1 && text[0] in state.settings.autoText.capitalizeSentenceMarks) {
+                maybeAutoCapitalize()
             }
             return
         }
@@ -19805,6 +19807,8 @@ open class WMKeyboardService : InputMethodService() {
                 clearUndoChip()
                 maybeAutoCapitalize()
                 showSentenceOpeners()
+            } else if (text.length == 1 && text[0] in state.settings.autoText.capitalizeSentenceMarks) {
+                maybeAutoCapitalize()
             }
             // Email fields commit straight through (no composing buffer), so the
             // contact-email strip and a trigger's chips are refreshed off the
@@ -77583,13 +77587,16 @@ open class WMKeyboardService : InputMethodService() {
     private fun digitOpensPart(cp: Int): Boolean {
         if (!Character.isDigit(cp) || cp > Char.MAX_VALUE.code) return false
         val autoText = _uiState.value.settings.autoText
-        return autoText.capitalizeWords && autoText.capitalizeWordParts && cp.toChar() in autoText.capitalizeAfterMarks
+        val c = cp.toChar()
+        return (autoText.capitalizeWords && autoText.capitalizeWordParts && c in autoText.capitalizeAfterMarks) ||
+            c in autoText.capitalizeSentenceMarks
     }
 
     /**
      * The field's caps mode at the caret, with the capital it never asks for:
      * the one after the hyphen of "well-known" and the like (#1621), which
-     * costs a second read and so waits for "Capitalize the parts of a word".
+     * costs a second read and so waits for "Capitalize the parts of a word",
+     * and any extra marks the user listed under [AutoTextSettings.capitalizeSentenceMarks].
      */
     private fun capsAtCaret(ic: InputConnection, asked: Int): Int {
         // A space held back behind a mark (#1682) goes in with the next letter,
@@ -77598,15 +77605,25 @@ open class WMKeyboardService : InputMethodService() {
         // next word starts after it (#1621), where the caret against the word
         // before answered "no capital" and the word came out in lower case.
         val wordsAsked = asked and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
-        if (deferredWordSpace && ((deferredSpaceAfterMark && _uiState.value.spaceWaitsHere()) || wordsAsked)) {
+        val caps = if (deferredWordSpace && ((deferredSpaceAfterMark && _uiState.value.spaceWaitsHere()) || wordsAsked)) {
             val line = "${ic.getTextBeforeCursor(QUOTE_CONTEXT_CHARS, 0) ?: ""} "
-            return android.text.TextUtils.getCapsMode(line, line.length, asked)
+            android.text.TextUtils.getCapsMode(line, line.length, asked)
+        } else {
+            ic.getCursorCapsMode(asked)
         }
-        val caps = ic.getCursorCapsMode(asked)
+        if (caps != 0) return caps
         val autoText = _uiState.value.settings.autoText
-        val parts = autoText.capitalizeWords && autoText.capitalizeWordParts &&
-            asked and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
-        if (caps != 0 || !parts) return caps
+        val sentenceMarks = autoText.capitalizeSentenceMarks
+        val sentenceOrWordAsked = asked and
+            (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS) != 0
+        if (sentenceOrWordAsked && sentenceMarks.isNotEmpty()) {
+            val before = ic.getTextBeforeCursor(QUOTE_CONTEXT_CHARS, 0)
+            if (before != null && WordParts.opensSentenceAfterMark(before, sentenceMarks)) {
+                return InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            }
+        }
+        val parts = autoText.capitalizeWords && autoText.capitalizeWordParts && wordsAsked
+        if (!parts) return 0
         val before = ic.getTextBeforeCursor(2, 0) ?: return 0
         val opens = WordParts.opensPart(before, marks = autoText.capitalizeAfterMarks)
         return if (opens) InputType.TYPE_TEXT_FLAG_CAP_WORDS else 0

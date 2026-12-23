@@ -250,6 +250,8 @@
 
     <string name="typing_auto_capitalize_title">Automatic capital letters</string>
     <string name="typing_auto_capitalize_subtitle">Put a capital letter at the start of each sentence</string>
+    <string name="typing_auto_capitalize_sentence_marks_title">Extra marks that capitalize</string>
+    <string name="typing_auto_capitalize_sentence_marks_hint">Shift also turns on after any character here (for example { or :), right after it or after a space</string>
     <string name="typing_auto_capitalize_words_title">Capitalize every word</string>
     <string name="typing_auto_capitalize_words_subtitle">Put a capital letter at the start of each word, not just each sentence</string>
     <string name="typing_auto_capitalize_word_parts_title">Capitalize the parts of a word</string>

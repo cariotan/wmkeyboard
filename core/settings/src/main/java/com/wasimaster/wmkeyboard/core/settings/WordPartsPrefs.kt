@@ -11,11 +11,19 @@ import androidx.datastore.preferences.core.stringPreferencesKey
  */
 internal object WordPartsPrefs {
     private val MARKS = stringPreferencesKey("auto_capitalize_part_marks")
+    private val SENTENCE_MARKS = stringPreferencesKey("auto_capitalize_sentence_marks")
 
     /** [AutoTextSettings.capitalizeAfterMarks] as stored, or null when it never was or was cleared. */
     fun marks(p: Preferences): String? = p[MARKS]?.filterNot { it.isWhitespace() }?.takeIf { it.isNotEmpty() }
 
     fun setMarks(p: MutablePreferences, value: String) {
         p[MARKS] = value.filterNot { it.isWhitespace() }
+    }
+
+    /** [AutoTextSettings.capitalizeSentenceMarks] as stored, or null when never set. */
+    fun sentenceMarks(p: Preferences): String? = p[SENTENCE_MARKS]?.filterNot { it.isWhitespace() }
+
+    fun setSentenceMarks(p: MutablePreferences, value: String) {
+        p[SENTENCE_MARKS] = value.filterNot { it.isWhitespace() }
     }
 }
