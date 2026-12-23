@@ -5029,8 +5029,7 @@ private fun TopBar(
     // candidates land while the strip is up and when the strip retakes the row
     // from the toolbar with candidates already present — the latter used to
     // snap them on over the sliding emoji. It never re-fires mid-word, since
-    // the engine updates candidates in place without emptying first; the words
-    // that change then cross-fade by themselves (see [StripWordFade]).
+    // the engine updates candidates in place without emptying first.
     LaunchedEffect(stripContentVisible, state.settings.reduceMotion) {
         if (state.settings.reduceMotion) {
             // No fade, but the hide still debounces so a typing-burst gap
@@ -5745,9 +5744,6 @@ internal fun CachedTextLine(
     // The cache to lay out through, for a caller outside the strip; the
     // strip's own by default.
     cache: TextMeasurer? = null,
-    // The strip's cross-fade, for a line whose text gives way to other text;
-    // null swaps it at once.
-    fade: StripWordFade? = null,
     // The caller measured this very text and style with [naturalLine]: where
     // that fits, it is the layout to draw, and nothing is laid out again.
     natural: Boolean = false,
@@ -5761,8 +5757,6 @@ internal fun CachedTextLine(
     // invalidates no draw on its own, and emoji are all one width: 🏆 stayed on
     // the chip for "win" after typing on to "wink", whose chip already typed 😉.
     val laidOut = remember { mutableStateOf<TextLayoutResult?>(null) }
-    // Written by the layout and read by the draw after it, never observed.
-    val swap = remember { LineSwap() }
     Spacer(
         modifier
             .semantics { this.text = text }
@@ -5796,7 +5790,6 @@ internal fun CachedTextLine(
                 // Read here so a font still loading invalidates this layout
                 // when it lands; the cache never hands back a stale one.
                 result.multiParagraph.intrinsics.hasStaleResolvedFonts
-                swap.note(Snapshot.withoutReadObservation { laidOut.value }, result, fade)
                 laidOut.value = result
                 val width = constraints.constrainWidth(result.size.width)
                 val height = constraints.constrainHeight(result.size.height)
@@ -5808,33 +5801,9 @@ internal fun CachedTextLine(
             }
             .drawBehind {
                 val line = laidOut.value ?: return@drawBehind
-                val shown = fade?.progress(swap.run) ?: 1f
-                if (shown >= 1f) {
-                    drawText(line, color = color)
-                    return@drawBehind
-                }
-                // The old word leaves about the middle it was centred on.
-                swap.leaving?.let { old ->
-                    val at = Offset((size.width - old.size.width) / 2f, (size.height - old.size.height) / 2f)
-                    drawText(old, color = color, topLeft = at, alpha = 1f - shown)
-                }
-                drawText(line, color = color, alpha = shown)
+                drawText(line, color = color)
             },
     )
-}
-
-/** What a [CachedTextLine] last changed from, and in which run of the strip's [StripWordFade]. */
-private class LineSwap {
-    var leaving: TextLayoutResult? = null
-        private set
-    var run = 0
-        private set
-
-    fun note(before: TextLayoutResult?, now: TextLayoutResult, fade: StripWordFade?) {
-        if (fade == null || before?.layoutInput?.text == now.layoutInput.text) return
-        leaving = before
-        run = fade.run
-    }
 }
 
 /** Names of the two Chinese scripts that, as a candidate, bring up the 繁 button (#962). */
@@ -7017,7 +6986,6 @@ private fun RowScope.StripWords(
                     .let { middle -> if (rewriteAtEnd) middle else middle - leadSlots }
                     .coerceIn(0, wordSlots - 1),
                 tinted = state.settings.suggestionStrip.tintedSlots,
-                fadeWords = !state.settings.reduceMotion && state.glideWord == null,
             )
         }
         if (rewriteAtEnd) rewrite()
@@ -7464,11 +7432,8 @@ internal fun RowScope.LatinSuggestionChips(
      * (#510), so the slots read apart at a glance. Dividers step aside.
      */
     tinted: Boolean = false,
-    /** Cross-fade the words that change (see [StripWordFade]); off under reduce motion and during a glide. */
-    fadeWords: Boolean = false,
 ) {
     val kb = LocalKbTheme.current
-    val wordFade = rememberStripWordFade(candidates, fadeWords, alpha)
     // Appearance › Toolbar › Long words: how a word too long for its slot fits.
     val fitting = LocalTextFitting.current
     // The theme's pill fills (#510): its own colours, or the accent washed thin.
@@ -7901,7 +7866,6 @@ internal fun RowScope.LatinSuggestionChips(
                         SuggestionOverflow.MIDDLE -> TextOverflow.MiddleEllipsis
                         SuggestionOverflow.END -> TextOverflow.Ellipsis
                     },
-                    fade = wordFade,
                 )
             }
         }
