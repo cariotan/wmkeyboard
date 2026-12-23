@@ -51,6 +51,21 @@ fun KeyboardSettings.applyDeviceForm(form: DeviceForm): KeyboardSettings {
 }
 
 /**
+ * Resolves settings that carry an explicit unfolded/tablet override for [form].
+ *
+ * Kept separate from [applyDeviceForm] so the settings UI (which applies
+ * [applyDeviceForm] to show screen-sized defaults) keeps reading the raw folded
+ * and unfolded values independently, while the live IME resolves the active
+ * count for the current screen.
+ */
+fun KeyboardSettings.resolveForDeviceForm(form: DeviceForm): KeyboardSettings {
+    if (!form.isTablet) return this
+    val unfolded = suggestionStrip.unfoldedSlotCount ?: return this
+    if (unfolded == suggestionStrip.slotCount) return this
+    return copy(suggestionStrip = suggestionStrip.copy(slotCount = unfolded))
+}
+
+/**
  * Key heights a tablet starts at.
  *
  * Lower than a phone's 48/42 rather than higher, which is the opposite of the

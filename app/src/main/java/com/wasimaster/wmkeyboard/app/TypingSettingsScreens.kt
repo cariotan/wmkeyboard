@@ -1402,6 +1402,24 @@ internal fun TypingSuggestionsSettings(
             ) { scope.launch { repository.setSuggestionSlotCount(it.toInt()) } }
         }
         item(level = SettingLevel.ADVANCED) {
+            val foldedSlots = settings.watch { it.suggestionStrip.slotCount }
+            val unfoldedSlots = settings.watch { it.suggestionStrip.unfoldedSlotCount }
+            SliderSetting(
+                R.string.typing_suggestion_slots_unfolded_title,
+                subtitle = stringResource(R.string.typing_suggestion_slots_unfolded_subtitle),
+                value = (unfoldedSlots ?: foldedSlots).toFloat(),
+                range = 2f..6f,
+                steps = wholeSteps(2f..6f),
+                display = { it.toInt().toString() },
+                info = stringResource(R.string.typing_suggestion_slots_unfolded_info),
+                onReset = if (unfoldedSlots != null) {
+                    { scope.launch { repository.setSuggestionSlotCountUnfolded(null) } }
+                } else {
+                    null
+                },
+            ) { scope.launch { repository.setSuggestionSlotCountUnfolded(it.toInt()) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
                 R.string.typing_fit_more_words_title,
                 stringResource(R.string.typing_fit_more_words_subtitle),

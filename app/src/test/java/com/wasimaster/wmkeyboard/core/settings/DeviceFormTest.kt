@@ -158,4 +158,22 @@ class DeviceFormTest {
             locked.toolbarTools.all { it.tool?.let(::isDirectBootSafeTool) == true },
         )
     }
+
+    @Test fun unfoldedSuggestionSlotCountAppliesOnlyWhenUnfolded() {
+        val base = KeyboardSettings(
+            suggestionStrip = SuggestionStripSettings(slotCount = 3, unfoldedSlotCount = 5),
+        )
+        assertSame(base, base.resolveForDeviceForm(DeviceForm.PHONE))
+        assertEquals(3, base.resolveForDeviceForm(DeviceForm.PHONE).suggestionStrip.slotCount)
+        assertEquals(5, base.resolveForDeviceForm(DeviceForm.SMALL_TABLET).suggestionStrip.slotCount)
+        assertEquals(5, base.resolveForDeviceForm(DeviceForm.LARGE_TABLET).suggestionStrip.slotCount)
+    }
+
+    @Test fun nullUnfoldedSuggestionSlotCountFollowsFoldedValue() {
+        val base = KeyboardSettings(
+            suggestionStrip = SuggestionStripSettings(slotCount = 4, unfoldedSlotCount = null),
+        )
+        assertSame(base, base.resolveForDeviceForm(DeviceForm.SMALL_TABLET))
+        assertEquals(4, base.resolveForDeviceForm(DeviceForm.SMALL_TABLET).suggestionStrip.slotCount)
+    }
 }

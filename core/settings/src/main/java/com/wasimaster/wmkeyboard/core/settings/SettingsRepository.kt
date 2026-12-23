@@ -13209,6 +13209,11 @@ data class SuggestionStripSettings(
      */
     val slotCount: Int = 3,
     /**
+     * Optional separate [slotCount] used when unfolded or on a tablet
+     * ([DeviceForm.isTablet]). `null` follows [slotCount].
+     */
+    val unfoldedSlotCount: Int? = null,
+    /**
      * Multiplier on the suggestion text, and on the CJK candidate text with
      * it: both are the same row in different modes, so one number keeps them
      * agreeing.
@@ -16111,6 +16116,7 @@ class SettingsRepository(private val context: Context) {
         private val CURSOR_WORD_STOPS_AT_CAPITALS = booleanPreferencesKey("cursor_word_stops_at_capitals")
         private val PUNCTUATION_CHIPS = stringPreferencesKey("punctuation_chips")
         private val SUGGESTION_SLOT_COUNT = intPreferencesKey("suggestion_slot_count")
+        private val SUGGESTION_SLOT_COUNT_UNFOLDED = intPreferencesKey("suggestion_slot_count_unfolded")
         private val SUGGESTION_SCROLLABLE = booleanPreferencesKey("suggestion_scrollable")
         private val SUGGESTION_MORE_ARROW = booleanPreferencesKey("suggestion_more_arrow")
         private val SUGGESTION_EMOJI_TAKES_SLOT = booleanPreferencesKey("suggestion_emoji_takes_slot")
@@ -18230,6 +18236,7 @@ class SettingsRepository(private val context: Context) {
             punctuationChips = p[PUNCTUATION_CHIPS]?.takeIf { it.isNotBlank() }
                 ?: defaults.suggestionStrip.punctuationChips,
             slotCount = p[SUGGESTION_SLOT_COUNT] ?: defaults.suggestionStrip.slotCount,
+            unfoldedSlotCount = p[SUGGESTION_SLOT_COUNT_UNFOLDED]?.coerceIn(2, 6),
             textScale = p[SUGGESTION_TEXT_SCALE] ?: defaults.suggestionStrip.textScale,
             textScaleByLang = p[SUGGESTION_TEXT_SCALE_BY_LANG]?.let { decodeTextScales(it) }
                 ?: defaults.suggestionStrip.textScaleByLang,
@@ -29803,6 +29810,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSuggestionSlotCount(value: Int) =
         editPrefs { it[SUGGESTION_SLOT_COUNT] = value.coerceIn(2, 6) }
+
+    suspend fun setSuggestionSlotCountUnfolded(value: Int?) = editPrefs {
+        if (value == null) {
+            it.remove(SUGGESTION_SLOT_COUNT_UNFOLDED)
+        } else {
+            it[SUGGESTION_SLOT_COUNT_UNFOLDED] = value.coerceIn(2, 6)
+        }
+    }
 
     suspend fun setSuggestionScrollable(value: Boolean) =
         editPrefs { it[SUGGESTION_SCROLLABLE] = value }

@@ -1496,6 +1496,9 @@
     <string name="typing_suggestion_pages_info">The strip shows only a few words. With this on, swipe down on it while it has words and a grid of up to 24 suggestions covers the keys, best first. Tap one to use it, or swipe the strip again or tap Back to the keys to close the grid. When this is on, a downward swipe over suggestions opens the grid instead of hiding the keyboard; over an empty strip it still hides it if that setting is on. This setting is off by default.</string>
     <string name="typing_suggestion_slots_title">Number of suggestions</string>
     <string name="typing_suggestion_slots_subtitle">How many words the suggestion strip shows at once</string>
+    <string name="typing_suggestion_slots_unfolded_title">Number of suggestions (unfolded)</string>
+    <string name="typing_suggestion_slots_unfolded_subtitle">How many words the strip shows when unfolded or on a tablet; follows the setting above until changed</string>
+    <string name="typing_suggestion_slots_unfolded_info">Sets a separate number of suggestions for an unfolded foldable or tablet screen (600 dp or wider). Until changed, it follows Number of suggestions above. Resetting returns it to following that setting.</string>
     <!-- #970: more suggestion slots while the words are short. -->
     <string name="typing_fit_more_words_title">More slots for short words</string>
     <string name="typing_fit_more_words_subtitle">Show up to three more suggestions when they are short enough to fit without shrinking</string>

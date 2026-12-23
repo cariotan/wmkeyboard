@@ -497,6 +497,7 @@ import com.wasimaster.wmkeyboard.core.debug.DebugLog
 import com.wasimaster.wmkeyboard.core.directboot.DirectBoot
 import com.wasimaster.wmkeyboard.core.settings.DeviceForm
 import com.wasimaster.wmkeyboard.core.settings.applyDeviceForm
+import com.wasimaster.wmkeyboard.core.settings.resolveForDeviceForm
 import com.wasimaster.wmkeyboard.core.settings.applyMode
 import com.wasimaster.wmkeyboard.core.settings.applyTelevision
 import com.wasimaster.wmkeyboard.core.settings.isTelevision
@@ -6667,6 +6668,7 @@ open class WMKeyboardService : InputMethodService() {
                 // the big screen has no touch panel behind it.
                 val formed = stored.withoutModes()
                     .applyDeviceForm(form)
+                    .resolveForDeviceForm(form)
                     .applyTelevision(television)
                 // Direct boot: everything backed by credential-encrypted
                 // storage is switched off once, here, so that nothing below —

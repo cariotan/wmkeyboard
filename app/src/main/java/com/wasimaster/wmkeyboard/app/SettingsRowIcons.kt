@@ -1262,6 +1262,7 @@ internal object SettingsRowIcons {
         put(R.string.typing_next_word_amount_title) { Icons.Outlined.Tune }
         put(R.string.typing_suggestions_first_title) { Icons.Outlined.VerticalAlignTop }
         put(R.string.typing_suggestion_slots_title) { Icons.Outlined.Numbers }
+        put(R.string.typing_suggestion_slots_unfolded_title) { Icons.Outlined.DevicesFold }
         put(R.string.typing_fit_more_words_title) { Icons.Outlined.ViewWeek }
         put(R.string.typing_rtl_words_from_right_title) { Icons.Outlined.SwapHoriz }
         put(R.string.typing_rest_words_title) { Icons.Outlined.Lightbulb }
