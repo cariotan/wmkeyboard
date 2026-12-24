@@ -4436,6 +4436,13 @@ open class WMKeyboardService : InputMethodService() {
     private var deferredSpaceAfterNumber = false
 
     /**
+     * The space [deferredWordSpace] holds came from a manual Space press under
+     * "Wait for the next key before a space", rather than from a pick, glide
+     * or punctuation rule. Read only while [deferredWordSpace] is set.
+     */
+    private var deferredSpaceFromKey = false
+
+    /**
      * No space (#851) asked for the next glided or swiped word to join the
      * one before it: it gets no leading space. Spent by that word; a space,
      * Enter, a backspace or the caret moving calls it off.
@@ -4550,7 +4557,12 @@ open class WMKeyboardService : InputMethodService() {
                 lastGestureWord = null
                 lastRevertible = null
             }
-            deferredWordSpace -> deferredWordSpace = false
+            deferredWordSpace -> {
+                deferredWordSpace = false
+                deferredSpaceAfterMark = false
+                deferredSpaceAfterNumber = false
+                deferredSpaceFromKey = false
+            }
             else -> {
                 if (hasSelection(ic)) return
                 val before = ic.getTextBeforeCursor(NO_SPACE_LOOK_BACK, 0)?.toString().orEmpty()
@@ -6924,6 +6936,7 @@ open class WMKeyboardService : InputMethodService() {
                 snippetStore.setMultiExpandMode(settings.suggestionStrip.snippetMultiExpand)
                 suggestionEngine?.autocorrectSplits = settings.suggestionStrip.autocorrectSplits
                 suggestionEngine?.stripSplits = settings.suggestionStrip.stripSplits
+                suggestionEngine?.knownWordFirst = settings.suggestionStrip.knownWordFirst
                 suggestionEngine?.toneFormsFirst = settings.vietnamese.formsFirst
                 suggestionEngine?.ownWordsHidden = ownWordsHidden(settings, _uiState.value.language.id)
                 suggestionEngine?.oldToneStyle = settings.vietnamese.oldToneStyle
@@ -7610,6 +7623,7 @@ open class WMKeyboardService : InputMethodService() {
                 lmStrength = _uiState.value.settings.suggestionStrip.lmStrength / 100.0
                 autocorrectSplits = _uiState.value.settings.suggestionStrip.autocorrectSplits
                 stripSplits = _uiState.value.settings.suggestionStrip.stripSplits
+                knownWordFirst = _uiState.value.settings.suggestionStrip.knownWordFirst
                 toneFormsFirst = _uiState.value.settings.vietnamese.formsFirst
                 oldToneStyle = _uiState.value.settings.vietnamese.oldToneStyle
                 digitSlipCorrections = digitSlipsOn(_uiState.value.settings)
@@ -12003,6 +12017,7 @@ open class WMKeyboardService : InputMethodService() {
             deferredWordSpace = false
             deferredSpaceAfterMark = false
             deferredSpaceAfterNumber = false
+            deferredSpaceFromKey = false
             twoThumbWordBehind = false
             glueNextWord = false
             setNoSpaceArmed(false)
@@ -13445,6 +13460,8 @@ open class WMKeyboardService : InputMethodService() {
                 pendingWordSpace = false
                 deferredWordSpace = false
                 deferredSpaceAfterMark = false
+                deferredSpaceAfterNumber = false
+                deferredSpaceFromKey = false
             }
             when {
                 // A range selection is never one of our own commit echoes.
@@ -19146,6 +19163,8 @@ open class WMKeyboardService : InputMethodService() {
         deferredSpaceAfterMark = false
         val spaceOwedAfterNumber = spaceOwedByMark && deferredSpaceAfterNumber
         deferredSpaceAfterNumber = false
+        val spaceOwedFromKey = spaceOwed && deferredSpaceFromKey
+        deferredSpaceFromKey = false
 
         if (applyDeadKeys) {
             // Dead keys: the accent arms and waits, then fuses with the next
@@ -19168,6 +19187,7 @@ open class WMKeyboardService : InputMethodService() {
                     deferredWordSpace = spaceOwed
                     deferredSpaceAfterMark = spaceOwedByMark
                     deferredSpaceAfterNumber = spaceOwedAfterNumber
+                    deferredSpaceFromKey = spaceOwedFromKey
                     consumeShift()
                     return
                 }
@@ -19542,7 +19562,7 @@ open class WMKeyboardService : InputMethodService() {
         // A mark's held-back space (#1728) answers to the switch that typed it.
         // That one also goes in front of a mark that opens something: `(` after
         // `Hello.` starts the next words, where `)` or another `.` closes up.
-        val opensAfterMark = spaceOwedByMark && !unspacedKey && text.isNotBlank() &&
+        val opensAfterMark = (spaceOwedByMark || spaceOwedFromKey) && !unspacedKey && text.isNotBlank() &&
             text.firstOrNull()?.isLetterOrDigit() != true &&
             !swallowsAutoSpace(text, state.fieldKind) { quoteContext(ic) } && !hugsAsListedMark(text, state)
         // A mark that stands between words, such as `&` on the user's list,
@@ -19558,7 +19578,8 @@ open class WMKeyboardService : InputMethodService() {
             (text.firstOrNull()?.isLetterOrDigit() == true || opensModeWord || opensAfterMark || spacedAfterWord) &&
             (
                 state.settings.gesture.autoSpaceAfterGlide || state.settings.suggestionStrip.autoSpaceAfterSuggestion ||
-                    spaceOwedByMark && state.settings.autoText.spaceAfterPunctuation
+                    spaceOwedByMark && state.settings.autoText.spaceAfterPunctuation ||
+                    spaceOwedFromKey
                 )
         ) {
             ic.commitText(" ", 1)
@@ -21989,6 +22010,9 @@ open class WMKeyboardService : InputMethodService() {
             }
             TwoThumbBackspaceStep.CANCEL_OWED_SPACE -> {
                 deferredWordSpace = false
+                deferredSpaceAfterMark = false
+                deferredSpaceAfterNumber = false
+                deferredSpaceFromKey = false
                 return
             }
             // The correction is the word's newest edit: the gesture undo
@@ -22412,6 +22436,9 @@ open class WMKeyboardService : InputMethodService() {
                 revert.learned?.let {
                     learningBuffer.drop(it)
                     deferredWordSpace = false
+                    deferredSpaceAfterMark = false
+                    deferredSpaceAfterNumber = false
+                    deferredSpaceFromKey = false
                 }
                 syncPreviousWordFromField(ic)
                 invalidateRecentWords()
@@ -23625,6 +23652,13 @@ open class WMKeyboardService : InputMethodService() {
                 refreshSmartSuggestion()
                 return
             }
+        }
+        // And for the caret settling at the end of a word just ended by a
+        // deferred manual Space: the word is finished and the space is waiting
+        // for the next key, so do not re-arm the word as composing.
+        if (deferredWordSpace && deferredSpaceFromKey) {
+            refreshSmartSuggestion()
+            return
         }
         // And for the caret settling at the end of a word just picked off the
         // strip with no space after it. See [wordEndedByPick]. Only in the
@@ -25145,10 +25179,12 @@ open class WMKeyboardService : InputMethodService() {
         val followsWordSpace = pendingWordSpace
         pendingWordSpace = false
         // A space a pick held back for the next letter (#679) is this one.
+        val spaceWasDeferred = deferredWordSpace
         val markSpaceHeld = deferredWordSpace && deferredSpaceAfterMark
         deferredWordSpace = false
         deferredSpaceAfterMark = false
         deferredSpaceAfterNumber = false
+        deferredSpaceFromKey = false
         // Same as a typed character: the mid-word strip described the field
         // before this press.
         clearCaretWord()
@@ -25409,7 +25445,29 @@ open class WMKeyboardService : InputMethodService() {
         // doubling it: "auto ⌶ space", type "added" and a space, and the field
         // reads "auto added ⌶space" with the caret at the next word (#508,
         // #662). The pick from the strip has done the same since #508.
-        if (!(typedWord && committed && !startsAtFieldEnd && stepOverFollowingSpace(ic))) {
+        val steppedOver = typedWord && committed && !startsAtFieldEnd && stepOverFollowingSpace(ic)
+        if (!steppedOver && shouldDeferManualSpace(
+                spaceWaitsHere = state.spaceWaitsHere(),
+                space = space,
+                alreadyDeferred = spaceWasDeferred,
+                hasTextBehind = owedSpaceHasTextBehind(ic),
+            )
+        ) {
+            deferredWordSpace = true
+            deferredSpaceFromKey = true
+            if (committed || expectedSelStart < 0 || expectedSelStart != expectedSelEnd) {
+                armRevertGuard()
+            } else {
+                revertAnchor = expectedSelStart
+                revertArmedAt = 0L
+            }
+            if (batched) ic.endBatchEdit()
+            lastSpaceTime = 0
+            maybeAutoCapitalize()
+            refreshSuggestions()
+            return
+        }
+        if (!steppedOver) {
             mirrorTypedIntoRevision(ic, space)
             ic.commitText(space, 1)
         }
@@ -40310,6 +40368,7 @@ open class WMKeyboardService : InputMethodService() {
         val addressSpaceOwed = deferredWordSpace && (_uiState.value.pickSpaceWaitsHere() || deferredSpaceAfterMark)
         deferredWordSpace = false
         deferredSpaceAfterMark = false
+        deferredSpaceFromKey = false
 
         // An emoji picked from inline search replaces the ":query" buffer
         // outright: no trailing space (emoji rarely start a new word) and no
@@ -40751,7 +40810,12 @@ open class WMKeyboardService : InputMethodService() {
         // space goes in after one, as a strip pick does (#1533), and so does
         // one after a pick that held its space back in an address bar (#679).
         val owed = deferredWordSpace && state.pickSpaceWaitsHere()
-        if (owed) deferredWordSpace = false
+        if (owed) {
+            deferredWordSpace = false
+            deferredSpaceAfterMark = false
+            deferredSpaceAfterNumber = false
+            deferredSpaceFromKey = false
+        }
         val lead = pickLeadingSpace(ic, word, owed)
         val after = ic.getTextAfterCursor(1, 0)
         // A lone sign, or a word finished in the middle of another, is a piece
@@ -45489,6 +45553,8 @@ open class WMKeyboardService : InputMethodService() {
         val spaceOwed = deferredWordSpace
         deferredWordSpace = false
         deferredSpaceAfterMark = false
+        deferredSpaceAfterNumber = false
+        deferredSpaceFromKey = false
         glideSpentNoSpace = false
         // No space asked for this word to join the one before it (#851), or
         // was armed for whatever comes next, which this word is (#863).
@@ -53347,8 +53413,13 @@ open class WMKeyboardService : InputMethodService() {
         syncAutomaticCapitals()
         // A space held back for the next letter (#679) is not owed under a
         // mode whose every space is the user's (#1234).
-        if (!settings.gesture.autoSpaceAfterGlide && !settings.suggestionStrip.autoSpaceAfterSuggestion) {
+        if (!deferredSpaceFromKey &&
+            !settings.gesture.autoSpaceAfterGlide &&
+            !settings.suggestionStrip.autoSpaceAfterSuggestion
+        ) {
             deferredWordSpace = false
+            deferredSpaceAfterMark = false
+            deferredSpaceAfterNumber = false
         }
     }
 
@@ -77607,7 +77678,7 @@ open class WMKeyboardService : InputMethodService() {
         // next word starts after it (#1621), where the caret against the word
         // before answered "no capital" and the word came out in lower case.
         val wordsAsked = asked and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
-        val caps = if (deferredWordSpace && ((deferredSpaceAfterMark && _uiState.value.spaceWaitsHere()) || wordsAsked)) {
+        val caps = if (deferredWordSpace && (((deferredSpaceAfterMark || deferredSpaceFromKey) && _uiState.value.spaceWaitsHere()) || wordsAsked)) {
             val line = "${ic.getTextBeforeCursor(QUOTE_CONTEXT_CHARS, 0) ?: ""} "
             android.text.TextUtils.getCapsMode(line, line.length, asked)
         } else {

@@ -1161,6 +1161,14 @@ class SuggestionEngine(
     var stripSplits: Boolean = false
 
     /**
+     * When on, a word typed in full that is already known always ranks first
+     * in [suggest] as the best suggestion, ahead of longer completions and
+     * context-lifted variants. Off by default.
+     */
+    @Volatile
+    var knownWordFirst: Boolean = false
+
+    /**
      * Whether the words a Vietnamese syllable could be with its marks on
      * ([VietnameseForms]) come before the longer words it starts. Off by
      * default: they are on the strip either way, ranked with everything else.
@@ -5337,6 +5345,7 @@ class SuggestionEngine(
             // Again after the model's pass, which may have moved them.
             if (formsLead) list.partition(isForm).let { it.first + it.second } else list
         }.let { emailsAfterWords(it, lower) }
+            .let { knownWordLeads(it, sorted.map { p -> p.first }, lower, recased, !ambiguous && (known || isKnownWord(composing))) }
             .let { accentTwinBeside(it, lower, accentTwin, minOf(limit, phoneticSlots)) }
         if (caseExact) {
             // Expanded before the slice: one key can be two words here, and a
@@ -5606,6 +5615,29 @@ class SuggestionEngine(
         }?.let { return it.word }
         val word = accentedLookup(lower, own, ranked = true, other = true)?.first ?: return null
         return word.takeIf { it.length == lower.length && !it.equals(lower, ignoreCase = true) && !suppressed(it) }
+    }
+
+    /**
+     * When [knownWordFirst] is on and the typed word is known, move that exact
+     * word to index 0 so completions or context-lifted variants never outrank
+     * it as the best suggestion.
+     */
+    private fun knownWordLeads(
+        order: List<String>,
+        all: List<String>,
+        lower: String,
+        recased: String?,
+        known: Boolean,
+    ): List<String> {
+        if (!knownWordFirst || !known) return order
+        val target = recased ?: lower
+        if (suppressed(target)) return order
+        val targetKey = WordKey.of(inToneStyle(target, lower))
+        val at = order.indexOfFirst { WordKey.of(inToneStyle(it, lower)) == targetKey }
+        if (at == 0) return order
+        if (at > 0) return listOf(order[at]) + order.filterIndexed { i, _ -> i != at }
+        val word = all.firstOrNull { WordKey.of(inToneStyle(it, lower)) == targetKey } ?: target
+        return listOf(word) + order
     }
 
     /**
@@ -8751,6 +8783,9 @@ class SuggestionEngine(
     private fun shortAccentFix(word: String, lower: String, touch: List<TouchPoint?>?): CorrectionDecision {
         if (lower.length != 2 || lower.any { !it.isLetter() }) return NO_CORRECTION
         val known = inDictionaries(lower) || userLexicon.isEstablished(lower, learnedWordMinCount)
+        if (knownWordFirst && (known || isKnownWord(word) || knownCompound(lower))) {
+            return NO_CORRECTION
+        }
         if (known && !accentShadowed(lower, touch)) return NO_CORRECTION
         if (spellAccepted(word)) return NO_CORRECTION
         val twins = rankedFor(lower, FuzzyBeamSearch.AUTOCORRECT_K / 2, touch)
@@ -9765,6 +9800,9 @@ class SuggestionEngine(
         // A shadowed spelling is protected by neither the lists nor the
         // lexicon. The lexicon learned it only because a list vouched for it.
         val known = inDictionaries(lower) || userLexicon.isEstablished(lower, learnedWordMinCount)
+        if (knownWordFirst && (known || isKnownWord(word) || knownCompound(lower))) {
+            return NO_CORRECTION
+        }
         // Kept for [recheckPrevious] whatever happens below: a real word typed
         // for another ("on" for "in") is exactly what the next word gives away.
         if (readWholePhrases) noteTaps(lower, touch, timingMultiplier)

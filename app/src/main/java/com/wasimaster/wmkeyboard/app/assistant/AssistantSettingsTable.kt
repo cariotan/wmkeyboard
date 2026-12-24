@@ -4255,6 +4255,7 @@ private object AssistantRows20 : AssistantRows() {
         ),
         switch(39, "translate_two_rows_sideways", R.string.tooldetail_translate_two_rows_title),
         switch(40, "switcher_steps_languages", R.string.langemoji_lang_steps_languages_title),
+        switch(41, "known_word_first", R.string.typing_known_word_first_title),
     )
 
     override fun read(row: Int, s: KeyboardSettings): Any = when (row) {
@@ -4299,6 +4300,7 @@ private object AssistantRows20 : AssistantRows() {
         38 -> s.numpadDigitShuffle.name
         39 -> s.translate.twoRowsSideways
         40 -> s.layoutBehavior.switcherStepsLanguages
+        41 -> s.suggestionStrip.knownWordFirst
         else -> Unit
     }
 
@@ -4345,6 +4347,7 @@ private object AssistantRows20 : AssistantRows() {
             38 -> r.setNumpadDigitShuffle(com.wasimaster.wmkeyboard.core.settings.DigitShuffle.valueOf(v as String))
             39 -> r.setTranslateTwoRowsSideways(v as Boolean)
             40 -> r.setSwitcherStepsLanguages(v as Boolean)
+            41 -> r.setKnownWordFirst(v as Boolean)
         }
     }
 }

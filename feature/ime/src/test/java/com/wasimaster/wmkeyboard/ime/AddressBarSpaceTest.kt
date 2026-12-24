@@ -51,4 +51,51 @@ class AddressBarSpaceTest {
         assertNull(addressWordsJoined("chrome  web"))
         assertNull(addressWordsJoined("is it, now"))
     }
+
+    @Test
+    fun `manual space waits on first press after text and inserts on second press or empty line`() {
+        assertTrue(
+            shouldDeferManualSpace(
+                spaceWaitsHere = true,
+                space = " ",
+                alreadyDeferred = false,
+                hasTextBehind = true,
+            ),
+        )
+        // Second space press inserts immediately.
+        assertFalse(
+            shouldDeferManualSpace(
+                spaceWaitsHere = true,
+                space = " ",
+                alreadyDeferred = true,
+                hasTextBehind = true,
+            ),
+        )
+        // Empty line / after whitespace inserts immediately.
+        assertFalse(
+            shouldDeferManualSpace(
+                spaceWaitsHere = true,
+                space = " ",
+                alreadyDeferred = false,
+                hasTextBehind = false,
+            ),
+        )
+        // Setting off or non-ASCII full-width space inserts immediately.
+        assertFalse(
+            shouldDeferManualSpace(
+                spaceWaitsHere = false,
+                space = " ",
+                alreadyDeferred = false,
+                hasTextBehind = true,
+            ),
+        )
+        assertFalse(
+            shouldDeferManualSpace(
+                spaceWaitsHere = true,
+                space = "\u3000",
+                alreadyDeferred = false,
+                hasTextBehind = true,
+            ),
+        )
+    }
 }

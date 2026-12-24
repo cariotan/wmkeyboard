@@ -13611,6 +13611,12 @@ data class SuggestionStripSettings(
      */
     val typedWordFirst: Boolean = false,
     /**
+     * When the word typed is already a known word, always rank it first as the
+     * best suggestion ahead of longer completions and context-lifted variants.
+     * Off by default.
+     */
+    val knownWordFirst: Boolean = false,
+    /**
      * A word the user ranked up or down (#99) carries its rank in a small
      * circle at its chip's corner (#1249), so it can be seen without holding
      * the word. Off by default: the mark means nothing to anyone who never
@@ -15170,6 +15176,7 @@ class SettingsRepository(private val context: Context) {
             stringSetPreferencesKey("space_after_suggestion_off_langs")
         private val SKIP_TYPED_WORD = booleanPreferencesKey("skip_typed_word")
         private val TYPED_WORD_FIRST = booleanPreferencesKey("typed_word_first")
+        private val KNOWN_WORD_FIRST = booleanPreferencesKey("known_word_first")
         private val SUGGESTION_RANK_MARKS = booleanPreferencesKey("suggestion_rank_marks")
         private val FIT_MORE_WORDS = booleanPreferencesKey("fit_more_words")
         private val RTL_WORDS_FROM_RIGHT = booleanPreferencesKey("rtl_words_from_right")
@@ -18310,6 +18317,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.suggestionStrip.spaceWaitsForNextKey,
             skipTypedWord = p[SKIP_TYPED_WORD] ?: defaults.suggestionStrip.skipTypedWord,
             typedWordFirst = p[TYPED_WORD_FIRST] ?: defaults.suggestionStrip.typedWordFirst,
+            knownWordFirst = p[KNOWN_WORD_FIRST] ?: defaults.suggestionStrip.knownWordFirst,
             rankMarks = p[SUGGESTION_RANK_MARKS] ?: defaults.suggestionStrip.rankMarks,
             fitMoreWords = p[FIT_MORE_WORDS] ?: defaults.suggestionStrip.fitMoreWords,
             rtlWordsFromRight = p[RTL_WORDS_FROM_RIGHT] ?: defaults.suggestionStrip.rtlWordsFromRight,
@@ -28865,6 +28873,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setTypedWordFirst(value: Boolean) =
         editPrefs { it[TYPED_WORD_FIRST] = value }
+
+    suspend fun setKnownWordFirst(value: Boolean) =
+        editPrefs { it[KNOWN_WORD_FIRST] = value }
 
     suspend fun setSuggestionRankMarks(value: Boolean) =
         editPrefs { it[SUGGESTION_RANK_MARKS] = value }

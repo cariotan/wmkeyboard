@@ -2241,4 +2241,30 @@ class SuggestionEngineTest {
         e.editHabits = EditHabits.NONE
         assertEquals("hello", e.suggest("hxllo", previousWord = null).first())
     }
+
+    @Test fun knownWordFirstRanksExactKnownWordAheadOfHigherScoringCompletion() {
+        val dictionary = Trie().apply {
+            insert("work", 20)
+            insert("working", 200)
+            insert("worked", 150)
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
+        // Default off: the higher-frequency completion leads.
+        assertEquals("working", e.suggest("work", previousWord = null).first())
+        // Enabled: the exact known word always leads.
+        e.knownWordFirst = true
+        val suggestions = e.suggest("work", previousWord = null)
+        assertEquals("work", suggestions.first())
+        assertTrue("working" in suggestions)
+        // Unknown words still suggest completions/corrections as usual.
+        assertEquals("working", e.suggest("wor", previousWord = null).first())
+        // Suppressed (blacklisted) words are not forced back in.
+        e.blacklist = setOf("work")
+        assertEquals("working", e.suggest("work", previousWord = null).first())
+        // Contacts / app names (known via isKnownWord) also lead when enabled.
+        e.blacklist = emptySet()
+        e.contacts = NameIndex.fromNames(listOf("Conan"))
+        dictionary.insert("conan's", 200)
+        assertEquals("Conan", e.suggest("Conan", previousWord = null).first())
+    }
 }

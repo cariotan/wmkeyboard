@@ -1201,7 +1201,7 @@ internal fun TypingWritingSettings(
         // A full stop joins the address bar's words into an address (#679).
         item(level = SettingLevel.ADVANCED) { AddressBarDotJoinsRow(repository, settings, scope) }
         // Every word's space waits for the next key (#1682).
-        item(visible = spaceAfterPickOn || spaceAfterGlideOn || autoSpaceOn, level = SettingLevel.ADVANCED) {
+        item(level = SettingLevel.ADVANCED) {
             NextKeySpaceRow(repository, settings, scope)
         }
         // A paste against the word before it gets a space (#1682).
@@ -1841,6 +1841,15 @@ internal fun TypingSuggestionsSettings(
                 default = SettingsDefaults.suggestionStrip.typedWordFirst,
                 info = stringResource(R.string.typing_typed_word_first_info),
             ) { scope.launch { repository.setTypedWordFirst(it) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
+            ToggleSetting(
+                R.string.typing_known_word_first_title,
+                stringResource(R.string.typing_known_word_first_subtitle),
+                settings.watch { it.suggestionStrip.knownWordFirst },
+                default = SettingsDefaults.suggestionStrip.knownWordFirst,
+                info = stringResource(R.string.typing_known_word_first_info),
+            ) { scope.launch { repository.setKnownWordFirst(it) } }
         }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(

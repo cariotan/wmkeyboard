@@ -34,6 +34,20 @@ internal fun KeyboardUiState.pickSpaceWaitsHere(): Boolean =
         spaceWaitsHere()
 
 /**
+ * Whether a manual Space press holds its space back for the next key when
+ * "Wait for the next key before a space" is on: only for an ordinary ASCII
+ * space when no space is already waiting (a second press inserts the space)
+ * and non-whitespace text stands behind the caret (a space on an empty line
+ * or after whitespace inserts immediately).
+ */
+internal fun shouldDeferManualSpace(
+    spaceWaitsHere: Boolean,
+    space: String,
+    alreadyDeferred: Boolean,
+    hasTextBehind: Boolean,
+): Boolean = spaceWaitsHere && space == " " && !alreadyDeferred && hasTextBehind
+
+/**
  * The address bar's text before the caret, [before], with the spaces between
  * its words taken out, for "Join words before a full stop in address bars"
  * (#679): "chrome web store" is "chromewebstore", so the full stop typed next
