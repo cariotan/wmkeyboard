@@ -11125,6 +11125,7 @@ internal fun toolLabelRes(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.KDE_CONNECT -> R.string.ime_tool_kde_connect
     ToolbarTool.STATISTICS -> R.string.ime_tool_statistics
     ToolbarTool.RESOURCES -> R.string.ime_tool_resources
+    ToolbarTool.EXPORT_BACKUP -> R.string.ime_tool_export_backup
     ToolbarTool.FIND_REPLACE -> R.string.ime_tool_find_replace
     ToolbarTool.NOTES -> R.string.ime_tool_notes
     ToolbarTool.TODO -> R.string.ime_tool_todo
@@ -11249,6 +11250,7 @@ private fun toolActive(tool: ToolbarTool, state: KeyboardUiState): Boolean = whe
     ToolbarTool.STATISTICS -> false
     // A shortcut to a screen of the settings app, as Statistics is (#1380).
     ToolbarTool.RESOURCES -> false
+    ToolbarTool.EXPORT_BACKUP -> false
     ToolbarTool.FIND_REPLACE -> state.panel == PanelMode.FIND_REPLACE
     ToolbarTool.NOTES -> state.panel == PanelMode.NOTES || state.panel == PanelMode.NOTES_VAULT
     ToolbarTool.TODO -> state.panel == PanelMode.TODO

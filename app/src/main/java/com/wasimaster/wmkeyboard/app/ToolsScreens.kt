@@ -204,6 +204,7 @@ internal fun toolTitle(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.KDE_CONNECT -> ImeR.string.ime_tool_kde_connect
     ToolbarTool.STATISTICS -> ImeR.string.ime_tool_statistics
     ToolbarTool.RESOURCES -> ImeR.string.ime_tool_resources
+    ToolbarTool.EXPORT_BACKUP -> ImeR.string.ime_tool_export_backup
     ToolbarTool.FIND_REPLACE -> ImeR.string.ime_tool_find_replace
     ToolbarTool.NOTES -> ImeR.string.ime_tool_notes
     ToolbarTool.TODO -> ImeR.string.ime_tool_todo
@@ -329,6 +330,7 @@ internal fun toolDescription(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.KDE_CONNECT -> R.string.fonts_tool_kde_connect_desc
     ToolbarTool.STATISTICS -> R.string.fonts_tool_statistics_desc
     ToolbarTool.RESOURCES -> R.string.fonts_tool_resources_desc
+    ToolbarTool.EXPORT_BACKUP -> R.string.fonts_tool_export_backup_desc
     ToolbarTool.FIND_REPLACE -> R.string.fonts_tool_find_replace_desc
     ToolbarTool.NOTES -> R.string.fonts_tool_notes_desc
     ToolbarTool.TODO -> R.string.fonts_tool_todo_desc
@@ -978,7 +980,7 @@ private fun buildToolGroups(splitPanels: Boolean): List<Pair<Int, List<ToolbarTo
             ToolbarTool.LANGUAGE, ToolbarTool.LANGUAGE_LAYOUT, ToolbarTool.FANCY, ToolbarTool.CUSTOM_LAYOUT, ToolbarTool.INCOGNITO, ToolbarTool.PRIVACY_SHADE,
             ToolbarTool.PASSWORD_MANAGER, ToolbarTool.SUGGESTION_BAR, ToolbarTool.SOUND_HAPTICS,
             ToolbarTool.THEMES, ToolbarTool.POWER_SAVING, ToolbarTool.SETTINGS, ToolbarTool.STATISTICS,
-            ToolbarTool.RESOURCES,
+            ToolbarTool.RESOURCES, ToolbarTool.EXPORT_BACKUP,
         ),
     )
     add(

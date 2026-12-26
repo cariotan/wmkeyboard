@@ -70,4 +70,5 @@ internal val ToolAppIcons: Map<ToolbarTool, Int> = mapOf(
     ToolbarTool.WM_CHROMA to R.mipmap.ic_tool_app_wm_chroma,
     ToolbarTool.REMOTE to R.mipmap.ic_tool_app_remote,
     ToolbarTool.BROWSER to R.mipmap.ic_tool_app_browser,
+    ToolbarTool.EXPORT_BACKUP to R.mipmap.ic_tool_app_files,
 )

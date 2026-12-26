@@ -112,9 +112,12 @@ import com.wasimaster.wmkeyboard.core.net.InternetGate
 import com.wasimaster.wmkeyboard.core.netlog.InternetPermission
 import com.wasimaster.wmkeyboard.core.netlog.NetLog
 import com.wasimaster.wmkeyboard.core.netlog.NetSource
+import com.wasimaster.wmkeyboard.core.notify.BackgroundTasks
+import com.wasimaster.wmkeyboard.core.settings.BackupDownloadsExport
 import com.wasimaster.wmkeyboard.core.settings.ClipTypeOutMaxChars
 import com.wasimaster.wmkeyboard.core.settings.CursorWordSteps
 import com.wasimaster.wmkeyboard.core.settings.DigitShuffle
+import com.wasimaster.wmkeyboard.core.settings.exportSectionSet
 import com.wasimaster.wmkeyboard.core.settings.switchLayoutIds
 import com.wasimaster.wmkeyboard.core.settings.languageStopIds
 import com.wasimaster.wmkeyboard.core.settings.sameLanguageLayoutIds
@@ -1106,8 +1109,14 @@ open class WMKeyboardService : InputMethodService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** Single-threaded lane for all [InputConnection.requestCursorUpdates] calls so switches stay in order. */
+    private val aiGhostLane = Dispatchers.Default.limitedParallelism(1, "wmkb-cursor-updates")
+
     /** The bubble over the caret while a drag moves it (discussion #303). */
-    private val caretMagnifier = CaretMagnifierController(serviceScope).also { magnifier ->
+    private val caretMagnifier = CaretMagnifierController(
+        serviceScope,
+        reader = aiGhostLane,
+    ).also { magnifier ->
         // A drag's end must not switch off the reports the faded AI text still follows.
         magnifier.keepUpdates = { if (aiGhostWatching) aiGhostCursorFlags(immediate = true) else 0 }
     }
@@ -3181,9 +3190,6 @@ open class WMKeyboardService : InputMethodService() {
 
     /** Gives the faded text a moment to find the caret before the chip shows instead. */
     private var aiGhostAnchorWait: Job? = null
-
-    /** Cursor-report switches for the faded text, in the order they were asked for. */
-    private val aiGhostLane = Dispatchers.Default.limitedParallelism(1, "wmkb-ai-ghost")
 
     /** The AI continuation drawn faded after the caret, in the keyboard's own window. */
     private val aiGhost = AiGhostOverlay(this) { window?.window?.decorView?.requestLayout() }.also { ghost ->
@@ -29971,6 +29977,65 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /**
+     * One-tap Backup → Export to a file: saves straight into the Downloads
+     * folder without opening a file picker, using the user's current export
+     * sections, secrets toggle and passphrase sealing.
+     */
+    private fun onExportBackupTool() {
+        vibrate()
+        val locked = appLockSettings?.let { it.enabled && "action_export_settings" in it.lockedTargets } == true
+        if (locked) {
+            toast(R.string.ime_export_backup_locked)
+            return
+        }
+        val auto = _uiState.value.settings.autoBackup
+        if (auto.exportSectionSet.isEmpty()) {
+            toast(R.string.ime_export_backup_nothing)
+            return
+        }
+        val app = applicationContext
+        val title = getString(R.string.ime_export_backup_running)
+        val failure = getString(R.string.ime_export_backup_failed)
+        val started = BackgroundTasks.start(
+            context = app,
+            key = BackupDownloadsExport.TASK_KEY,
+            title = title,
+            failure = failure,
+            work = {
+                val result = BackupDownloadsExport.export(
+                    context = app,
+                    repository = settingsRepository,
+                    auto = auto,
+                )
+                val outcome = when (result) {
+                    is BackupDownloadsExport.Result.Done -> {
+                        val msg = if (result.encrypted) {
+                            app.getString(R.string.ime_export_backup_done_encrypted, result.fileName)
+                        } else {
+                            app.getString(R.string.ime_export_backup_done, result.fileName)
+                        }
+                        BackgroundTasks.Outcome(msg, ok = true)
+                    }
+                    BackupDownloadsExport.Result.NothingSelected ->
+                        BackgroundTasks.Outcome(
+                            app.getString(R.string.ime_export_backup_nothing),
+                            ok = false,
+                        )
+                    is BackupDownloadsExport.Result.Failed ->
+                        BackgroundTasks.Outcome(failure, ok = false)
+                }
+                withContext(Dispatchers.Main) { toast(outcome.message) }
+                outcome
+            },
+        )
+        if (started) {
+            toast(R.string.ime_export_backup_started)
+        } else {
+            toast(R.string.ime_export_backup_already_running)
+        }
+    }
+
+    /**
      * The Show or hide suggestions tool (#413): puts the suggestion bar up
      * where it is hidden and takes it down where it is up, and the next press
      * goes back to what the settings say. Where that holds and when it ends is
@@ -46084,6 +46149,7 @@ open class WMKeyboardService : InputMethodService() {
             ToolbarTool.STATISTICS -> openRoute(STATISTICS_ROUTE)
             // The Resources screen, one tap from the keys (#1380).
             ToolbarTool.RESOURCES -> openRoute(RESOURCES_ROUTE)
+            ToolbarTool.EXPORT_BACKUP -> onExportBackupTool()
             ToolbarTool.LEARN_FROM_TEXT -> onPanelChange(PanelMode.LEARN_FROM_TEXT)
             ToolbarTool.FIND_REPLACE -> openFindReplaceTool()
             ToolbarTool.NOTES -> onPanelChange(PanelMode.NOTES)

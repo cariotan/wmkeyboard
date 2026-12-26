@@ -82,6 +82,7 @@ fun toolAccentColor(tool: ToolbarTool): Color = when (tool) {
     // Trophy gold: the screen it opens is levels and achievements.
     ToolbarTool.STATISTICS -> Color(0xFFFFA000)
     ToolbarTool.RESOURCES -> Color(0xFF5C6BC0)
+    ToolbarTool.EXPORT_BACKUP -> Color(0xFF26A69A)
     ToolbarTool.FIND_REPLACE -> Color(0xFF5C6BC0)
     // Sticky-note yellow.
     ToolbarTool.NOTES, ToolbarTool.QUICK_NOTE -> Color(0xFFFBC02D)

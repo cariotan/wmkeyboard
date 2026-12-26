@@ -762,6 +762,15 @@ internal fun ToolDetailSettings(
                 ) { onNavigate("resources") }
             }
         }
+        ToolbarTool.EXPORT_BACKUP -> SettingsGroup {
+            item {
+                NavRow(
+                    R.string.home_backup_title,
+                    stringResource(R.string.home_backup_subtitle),
+                    route = "backup",
+                ) { onNavigate("backup") }
+            }
+        }
         // The search history lives in its own file, not in the settings (see
         // FindHistoryPrefs), so this page reads and writes that file directly.
         ToolbarTool.FIND_REPLACE -> {

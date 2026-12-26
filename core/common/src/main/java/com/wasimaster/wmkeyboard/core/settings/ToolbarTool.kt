@@ -273,6 +273,10 @@ enum class ToolbarTool {
     // 2026-12-20): a button like the emoji one for the faces. The tab shows
     // while the panel is open from here even with the Kaomoji tab setting off.
     KAOMOJI,
+    // One-tap backup export straight into the Downloads folder, using the same
+    // section list, secrets toggle and passphrase sealing as Backup → Export to
+    // a file, without opening a file picker.
+    EXPORT_BACKUP,
 }
 
 /** The tools that press one of Android's own buttons (#1521), each with its button. */
@@ -407,6 +411,7 @@ fun toolOpensScreen(tool: ToolbarTool): Boolean = when (tool) {
     ToolbarTool.SYSTEM_NOTIFICATIONS, ToolbarTool.SYSTEM_QUICK_SETTINGS,
     ToolbarTool.PASSWORD_MANAGER, ToolbarTool.SUGGESTION_BAR,
     ToolbarTool.FOCUS_SWITCH, ToolbarTool.DELETE_WORD, ToolbarTool.CLIP_COLLECT, ToolbarTool.DECODE_SELECTION,
+    ToolbarTool.EXPORT_BACKUP,
     -> false
     // The cursor moves nudge the caret and nothing else, and the clipboard trio
     // acts on the selection in place.
@@ -464,7 +469,7 @@ fun isSupportedTool(tool: ToolbarTool): Boolean = when {
  * layout per language, which is nearly everyone.
  */
 val OptInOnlyTools: Set<ToolbarTool> =
-    setOf(ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.SUGGESTION_BAR, ToolbarTool.LANGUAGE_LAYOUT)
+    setOf(ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.SUGGESTION_BAR, ToolbarTool.LANGUAGE_LAYOUT, ToolbarTool.EXPORT_BACKUP)
 
 /**
  * Tools that are only ever something a gesture does: a flick arm, a key or its
@@ -553,7 +558,7 @@ val ToolTopUps: Set<ToolbarTool> = setOf(ToolbarTool.WIKIPEDIA, ToolbarTool.POWE
  */
 private val RestOfToolOrder: List<ToolbarTool> = listOf(
     ToolbarTool.WEB_SEARCH, ToolbarTool.IMAGE_SEARCH, ToolbarTool.BROWSER, ToolbarTool.AI_REPLY,
-    ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.FIND_REPLACE, ToolbarTool.TYPING_TEST, ToolbarTool.SPEED_TEST, ToolbarTool.STATISTICS, ToolbarTool.RESOURCES, ToolbarTool.PLUGINS,
+    ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.FIND_REPLACE, ToolbarTool.TYPING_TEST, ToolbarTool.SPEED_TEST, ToolbarTool.STATISTICS, ToolbarTool.RESOURCES, ToolbarTool.EXPORT_BACKUP, ToolbarTool.PLUGINS,
     ToolbarTool.CUSTOM_LAYOUT, ToolbarTool.LANGUAGE, ToolbarTool.LANGUAGE_LAYOUT,
     ToolbarTool.FLOATING, ToolbarTool.PERSISTENT, ToolbarTool.RESIZE, ToolbarTool.INCOGNITO, ToolbarTool.PRIVACY_SHADE,
     ToolbarTool.SELECTION_ACTIONS, ToolbarTool.PHONETIC_ENGLISH, ToolbarTool.SOUND_HAPTICS,

@@ -45,8 +45,16 @@ internal object ToolLaunch {
         ToolbarTool.TODO to TODO_ROUTE,
     )
 
-    /** Whether [tool] can be opened from the home screen, the app list or the icon's menu: it has a panel. */
-    fun launchable(tool: ToolbarTool): Boolean = KeyboardAutomation.panelTool(tool.name) != null && isSupportedTool(tool)
+    /** One-shot tools with no panel that still launch directly from a shortcut. */
+    val directActions: Set<ToolbarTool> = setOf(ToolbarTool.EXPORT_BACKUP)
+
+    /** Resolves a tool name that [ToolLaunch] can open: a panel tool or a direct action. */
+    fun launchableTool(name: String): ToolbarTool? =
+        KeyboardAutomation.panelTool(name) ?: directActions.firstOrNull { it.name == name }
+
+    /** Whether [tool] can be opened from the home screen, the app list or the icon's menu. */
+    fun launchable(tool: ToolbarTool): Boolean =
+        (KeyboardAutomation.panelTool(tool.name) != null || tool in directActions) && isSupportedTool(tool)
 
     /** The tools that can, in the order the Tools screen lists them. */
     val tools: List<ToolbarTool> by lazy {
@@ -92,7 +100,7 @@ internal object ToolAppList {
 
     /** The tool an alias stands for, from the class name a launcher started. */
     fun toolOf(className: String?): ToolbarTool? =
-        className?.takeIf { it.startsWith(ALIAS_PREFIX) }?.removePrefix(ALIAS_PREFIX)?.let(KeyboardAutomation::panelTool)
+        className?.takeIf { it.startsWith(ALIAS_PREFIX) }?.removePrefix(ALIAS_PREFIX)?.let(ToolLaunch::launchableTool)
 
     fun isShown(context: Context, tool: ToolbarTool): Boolean = runCatching {
         context.packageManager.getComponentEnabledSetting(component(context, tool)) ==
@@ -267,7 +275,7 @@ internal object AppIconMenu {
         val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
         val updated = pinned.mapNotNull { pin ->
             val tool = when {
-                pin.id.startsWith("panel_") -> KeyboardAutomation.panelTool(pin.id.removePrefix("panel_"))
+                pin.id.startsWith("panel_") -> ToolLaunch.launchableTool(pin.id.removePrefix("panel_"))
                 pin.id.startsWith("tool_") -> ToolLaunch.appScreens.entries.firstOrNull { "tool_" + it.value == pin.id }?.key
                 else -> null
             } ?: return@mapNotNull null

@@ -59,10 +59,13 @@ import com.wasimaster.wmkeyboard.core.clock.ClockAppEntry
 import com.wasimaster.wmkeyboard.core.clock.ClockPrefs
 import com.wasimaster.wmkeyboard.core.clock.ClockTab
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
+import com.wasimaster.wmkeyboard.core.notify.BackgroundTasks
+import com.wasimaster.wmkeyboard.core.settings.BackupDownloadsExport
 import com.wasimaster.wmkeyboard.core.settings.DeviceForm
 import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
+import com.wasimaster.wmkeyboard.core.settings.exportSectionSet
 import com.wasimaster.wmkeyboard.ime.KeyboardAutomation
 import com.wasimaster.wmkeyboard.ime.KeyboardClipboard
 import com.wasimaster.wmkeyboard.ime.R as ImeR
@@ -70,7 +73,10 @@ import com.wasimaster.wmkeyboard.ime.browser.BrowserLinkEntry
 import com.wasimaster.wmkeyboard.ime.floating.ToolScreenContent
 import com.wasimaster.wmkeyboard.ime.floating.ToolScreenSession
 import com.wasimaster.wmkeyboard.ime.floating.ToolScreens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A keyboard tool opened from outside the keyboard: from its icon on the home
@@ -124,6 +130,11 @@ class ToolShortcutActivity : FragmentActivity() {
         }
         val opened = toolOf(intent)
         if (opened == null) {
+            finishLeavingNoTask()
+            return
+        }
+        if (opened == ToolbarTool.EXPORT_BACKUP) {
+            runExportBackupShortcut()
             finishLeavingNoTask()
             return
         }
@@ -255,6 +266,59 @@ class ToolShortcutActivity : FragmentActivity() {
         }
     }
 
+    private fun runExportBackupShortcut() {
+        val app = applicationContext
+        val title = app.getString(ImeR.string.ime_export_backup_running)
+        val failure = app.getString(ImeR.string.ime_export_backup_failed)
+        val started = BackgroundTasks.start(
+            context = app,
+            key = BackupDownloadsExport.TASK_KEY,
+            title = title,
+            failure = failure,
+            work = {
+                val repository = SettingsRepository(app)
+                val lock = repository.appLock.first()
+                if (lock.enabled && "action_export_settings" in lock.lockedTargets) {
+                    val msg = app.getString(ImeR.string.ime_export_backup_locked)
+                    withContext(Dispatchers.Main) { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show() }
+                    return@start BackgroundTasks.Outcome(msg, ok = false)
+                }
+                val auto = repository.settings.first().autoBackup
+                if (auto.exportSectionSet.isEmpty()) {
+                    val msg = app.getString(ImeR.string.ime_export_backup_nothing)
+                    withContext(Dispatchers.Main) { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show() }
+                    return@start BackgroundTasks.Outcome(msg, ok = false)
+                }
+                val result = BackupDownloadsExport.export(
+                    context = app,
+                    repository = repository,
+                    auto = auto,
+                )
+                val outcome = when (result) {
+                    is BackupDownloadsExport.Result.Done -> {
+                        val msg = if (result.encrypted) {
+                            app.getString(ImeR.string.ime_export_backup_done_encrypted, result.fileName)
+                        } else {
+                            app.getString(ImeR.string.ime_export_backup_done, result.fileName)
+                        }
+                        BackgroundTasks.Outcome(msg, ok = true)
+                    }
+                    BackupDownloadsExport.Result.NothingSelected ->
+                        BackgroundTasks.Outcome(
+                            app.getString(ImeR.string.ime_export_backup_nothing),
+                            ok = false,
+                        )
+                    is BackupDownloadsExport.Result.Failed ->
+                        BackgroundTasks.Outcome(failure, ok = false)
+                }
+                withContext(Dispatchers.Main) { Toast.makeText(app, outcome.message, Toast.LENGTH_SHORT).show() }
+                outcome
+            },
+        )
+        val initial = if (started) ImeR.string.ime_export_backup_started else ImeR.string.ime_export_backup_already_running
+        Toast.makeText(app, initial, Toast.LENGTH_SHORT).show()
+    }
+
     companion object {
         private const val EXTRA_TOOL = MainActivityContract.EXTRA_TOOL
 
@@ -268,14 +332,14 @@ class ToolShortcutActivity : FragmentActivity() {
         private const val TOOL_SCHEME = MainActivityContract.TOOL_SCHEME
 
         /**
-         * Only a tool with a panel: anything else in the extra, the address or
+         * Only a launchable tool: anything else in the extra, the address or
          * the app-list entry that started this is ignored.
          */
         private fun toolOf(intent: Intent?): ToolbarTool? =
             if (intent?.component?.className == ClockAppEntry.ALIAS) KeyboardAutomation.panelTool(ToolbarTool.CLOCK.name) else (
                 intent?.getStringExtra(EXTRA_TOOL)
                     ?: intent?.data?.takeIf { it.scheme == TOOL_SCHEME }?.schemeSpecificPart
-                )?.let(KeyboardAutomation::panelTool)
+                )?.let(ToolLaunch::launchableTool)
                 ?: ToolAppList.toolOf(intent?.component?.className)
     }
 }
