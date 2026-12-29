@@ -40235,6 +40235,7 @@ open class WMKeyboardService : InputMethodService() {
             )
             val recased = suggestion == caret.word
             if (recased && replacement == caret.word) {
+                maybeAddUnknownPickedWord(caret.word, _uiState.value, composing = false)
                 clearCaretWord()
                 _uiState.update {
                     it.copy(suggestions = emptyList(), emojiSuggestions = emptyList(), octopus = emptyMap())
@@ -71221,15 +71222,19 @@ open class WMKeyboardService : InputMethodService() {
      * When the user taps a suggestion strip word that no dictionary knows yet,
      * add it immediately the same way "Add {word}" from the hold menu does,
      * and offer a brief undo chip on the strip so the add can be taken back.
+     *
+     * Like the hold menu's Add action, this is an explicit user tap rather than
+     * passive background learning, so it is gated only on [KeyboardUiState.secureField]
+     * (never password fields) rather than [learningAllowed].
      */
-    private fun maybeAddUnknownPickedWord(word: String, state: KeyboardUiState) {
-        if (!learningAllowed) return
+    private fun maybeAddUnknownPickedWord(word: String, state: KeyboardUiState, composing: Boolean = true) {
+        if (state.secureField) return
         if (fancyStyleFor(state) != null && FancyStyles.unstyle(word) != word) return
         val cleaned = word.trim { !WordContext.isWordChar(it) }
         if (cleaned.length < 2 || !WordContext.isLearnableWord(cleaned)) return
         if (isKnownWord(cleaned)) return
         if (!state.composer.isPlausibleWord(cleaned)) return
-        addTypedWord(cleaned, composing = true, vibrate = false, refresh = false)
+        addTypedWord(cleaned, composing = composing, vibrate = false, refresh = false)
         offerWordAddUndo(cleaned)
     }
 
