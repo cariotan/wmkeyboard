@@ -1217,11 +1217,8 @@ class SuggestionEngine(
                             }
                         } else {
                             val dist = keyDistance(a, b, model)
-                            if (dist != null && dist > 1.0) {
-                                -((dist - 1.0) * FAR_KEY_DISTANCE_PENALTY).coerceAtMost(MAX_FAR_KEY_PENALTY)
-                            } else {
-                                0.0
-                            }
+                            val distExtra = if (dist != null && dist > 1.0) (dist - 1.0) * FAR_KEY_DISTANCE_PENALTY else 0.0
+                            -(NON_ADJACENT_BASE_PENALTY + distExtra).coerceAtMost(MAX_FAR_KEY_PENALTY)
                         }
                     } else {
                         0.0
@@ -5098,6 +5095,7 @@ class SuggestionEngine(
          * substitutions, so keys 2+ rows away (`theu` -> `then`) pay more than
          * closer keys instead of flat-capping at [FuzzyBeamSearch.COST_SUB_FAR].
          */
+        private const val NON_ADJACENT_BASE_PENALTY = 1.0
         private const val FAR_KEY_DISTANCE_PENALTY = 1.25
         private const val MAX_FAR_KEY_PENALTY = 4.0
         /**
@@ -10159,7 +10157,7 @@ class SuggestionEngine(
                 c.edits <= digits && digitSubShape(lower, c.word)
             val correctionShaped = if (digitFix) {
                 true
-            } else if (c.slips > 0) {
+            } else if (c.slips > 0 && c.edits > 1) {
                 c.completedChars == 0 && c.edits - c.slips <= maxOf(1, typos) &&
                     (slipFixes == SlipFixes.EAGER || !mixesSlips(c)) && slipsLean(lower, c, touch)
             } else when (c.edits) {
