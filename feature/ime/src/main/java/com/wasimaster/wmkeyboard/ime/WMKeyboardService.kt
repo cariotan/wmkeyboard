@@ -6943,6 +6943,7 @@ open class WMKeyboardService : InputMethodService() {
                 suggestionEngine?.autocorrectSplits = settings.suggestionStrip.autocorrectSplits
                 suggestionEngine?.stripSplits = settings.suggestionStrip.stripSplits
                 suggestionEngine?.knownWordFirst = settings.suggestionStrip.knownWordFirst
+                suggestionEngine?.maxLengthDifference = settings.suggestionStrip.similarLength.maxDelta
                 suggestionEngine?.toneFormsFirst = settings.vietnamese.formsFirst
                 suggestionEngine?.ownWordsHidden = ownWordsHidden(settings, _uiState.value.language.id)
                 suggestionEngine?.oldToneStyle = settings.vietnamese.oldToneStyle
@@ -7630,6 +7631,7 @@ open class WMKeyboardService : InputMethodService() {
                 autocorrectSplits = _uiState.value.settings.suggestionStrip.autocorrectSplits
                 stripSplits = _uiState.value.settings.suggestionStrip.stripSplits
                 knownWordFirst = _uiState.value.settings.suggestionStrip.knownWordFirst
+                maxLengthDifference = _uiState.value.settings.suggestionStrip.similarLength.maxDelta
                 toneFormsFirst = _uiState.value.settings.vietnamese.formsFirst
                 oldToneStyle = _uiState.value.settings.vietnamese.oldToneStyle
                 digitSlipCorrections = digitSlipsOn(_uiState.value.settings)

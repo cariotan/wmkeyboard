@@ -13164,6 +13164,18 @@ enum class NextWordSuggestions { OFF, WORDS, WORDS_AND_PUNCTUATION }
  */
 enum class NextWordAmount { FEWER, NORMAL, MORE }
 
+/**
+ * Restricts word suggestions to candidates whose length is within [maxDelta]
+ * characters of what the user has typed so far. [OFF] imposes no length limit.
+ */
+enum class SuggestionLengthFilter(val maxDelta: Int?) {
+    OFF(null),
+    EXACT(0),
+    PLUS_MINUS_1(1),
+    PLUS_MINUS_2(2),
+    PLUS_MINUS_3(3),
+}
+
 /** The top of [SuggestionStripSettings.lmStrength], in percent of the shipped blend. */
 const val LM_STRENGTH_MAX = 200
 
@@ -13616,6 +13628,13 @@ data class SuggestionStripSettings(
      * Off by default.
      */
     val knownWordFirst: Boolean = false,
+    /**
+     * Restricts word suggestions to candidates whose length is close to what
+     * has been typed so far ([SuggestionLengthFilter.OFF] allows any length).
+     * Next-word predictions (before typing a letter) and phonetic
+     * transliteration are unaffected.
+     */
+    val similarLength: SuggestionLengthFilter = SuggestionLengthFilter.OFF,
     /**
      * A word the user ranked up or down (#99) carries its rank in a small
      * circle at its chip's corner (#1249), so it can be seen without holding
@@ -15177,6 +15196,7 @@ class SettingsRepository(private val context: Context) {
         private val SKIP_TYPED_WORD = booleanPreferencesKey("skip_typed_word")
         private val TYPED_WORD_FIRST = booleanPreferencesKey("typed_word_first")
         private val KNOWN_WORD_FIRST = booleanPreferencesKey("known_word_first")
+        private val SUGGESTION_SIMILAR_LENGTH = stringPreferencesKey("suggestion_similar_length")
         private val SUGGESTION_RANK_MARKS = booleanPreferencesKey("suggestion_rank_marks")
         private val FIT_MORE_WORDS = booleanPreferencesKey("fit_more_words")
         private val RTL_WORDS_FROM_RIGHT = booleanPreferencesKey("rtl_words_from_right")
@@ -18318,6 +18338,9 @@ class SettingsRepository(private val context: Context) {
             skipTypedWord = p[SKIP_TYPED_WORD] ?: defaults.suggestionStrip.skipTypedWord,
             typedWordFirst = p[TYPED_WORD_FIRST] ?: defaults.suggestionStrip.typedWordFirst,
             knownWordFirst = p[KNOWN_WORD_FIRST] ?: defaults.suggestionStrip.knownWordFirst,
+            similarLength = p[SUGGESTION_SIMILAR_LENGTH]
+                ?.let { runCatching { SuggestionLengthFilter.valueOf(it) }.getOrNull() }
+                ?: defaults.suggestionStrip.similarLength,
             rankMarks = p[SUGGESTION_RANK_MARKS] ?: defaults.suggestionStrip.rankMarks,
             fitMoreWords = p[FIT_MORE_WORDS] ?: defaults.suggestionStrip.fitMoreWords,
             rtlWordsFromRight = p[RTL_WORDS_FROM_RIGHT] ?: defaults.suggestionStrip.rtlWordsFromRight,
@@ -28876,6 +28899,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setKnownWordFirst(value: Boolean) =
         editPrefs { it[KNOWN_WORD_FIRST] = value }
+
+    suspend fun setSuggestionSimilarLength(value: SuggestionLengthFilter) =
+        editPrefs { it[SUGGESTION_SIMILAR_LENGTH] = value.name }
 
     suspend fun setSuggestionRankMarks(value: Boolean) =
         editPrefs { it[SUGGESTION_RANK_MARKS] = value }

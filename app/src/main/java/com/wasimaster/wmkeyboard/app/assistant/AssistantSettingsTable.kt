@@ -4256,6 +4256,16 @@ private object AssistantRows20 : AssistantRows() {
         switch(39, "translate_two_rows_sideways", R.string.tooldetail_translate_two_rows_title),
         switch(40, "switcher_steps_languages", R.string.langemoji_lang_steps_languages_title),
         switch(41, "known_word_first", R.string.typing_known_word_first_title),
+        choice(
+            42, "suggestion_similar_length", R.string.typing_similar_length_title,
+            listOf(
+                "OFF" to R.string.typing_similar_length_off,
+                "EXACT" to R.string.typing_similar_length_exact,
+                "PLUS_MINUS_1" to R.string.typing_similar_length_1,
+                "PLUS_MINUS_2" to R.string.typing_similar_length_2,
+                "PLUS_MINUS_3" to R.string.typing_similar_length_3,
+            ),
+        ),
     )
 
     override fun read(row: Int, s: KeyboardSettings): Any = when (row) {
@@ -4301,6 +4311,7 @@ private object AssistantRows20 : AssistantRows() {
         39 -> s.translate.twoRowsSideways
         40 -> s.layoutBehavior.switcherStepsLanguages
         41 -> s.suggestionStrip.knownWordFirst
+        42 -> s.suggestionStrip.similarLength.name
         else -> Unit
     }
 
@@ -4348,6 +4359,9 @@ private object AssistantRows20 : AssistantRows() {
             39 -> r.setTranslateTwoRowsSideways(v as Boolean)
             40 -> r.setSwitcherStepsLanguages(v as Boolean)
             41 -> r.setKnownWordFirst(v as Boolean)
+            42 -> r.setSuggestionSimilarLength(
+                com.wasimaster.wmkeyboard.core.settings.SuggestionLengthFilter.valueOf(v as String),
+            )
         }
     }
 }

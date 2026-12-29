@@ -34,6 +34,7 @@ import com.wasimaster.wmkeyboard.core.settings.LM_STRENGTH_MAX
 import com.wasimaster.wmkeyboard.core.settings.MAX_STOP_AFTER_DECLINES
 import com.wasimaster.wmkeyboard.core.settings.MAX_TYPO_PERCENT
 import com.wasimaster.wmkeyboard.core.settings.NextWordAmount
+import com.wasimaster.wmkeyboard.core.settings.SuggestionLengthFilter
 import com.wasimaster.wmkeyboard.core.settings.NextWordSuggestions
 import com.wasimaster.wmkeyboard.core.settings.SettingsDefaults
 import com.wasimaster.wmkeyboard.core.settings.SuggestionHotkeyMode
@@ -1850,6 +1851,35 @@ internal fun TypingSuggestionsSettings(
                 default = SettingsDefaults.suggestionStrip.knownWordFirst,
                 info = stringResource(R.string.typing_known_word_first_info),
             ) { scope.launch { repository.setKnownWordFirst(it) } }
+        }
+        item(visible = suggestionsOn, level = SettingLevel.ADVANCED) {
+            ChoiceSetting(
+                R.string.typing_similar_length_title,
+                subtitle = stringResource(R.string.typing_similar_length_subtitle),
+                info = stringResource(R.string.typing_similar_length_info),
+                options = listOf(
+                    SuggestionLengthFilter.OFF to stringResource(R.string.typing_similar_length_off),
+                    SuggestionLengthFilter.EXACT to stringResource(R.string.typing_similar_length_exact),
+                    SuggestionLengthFilter.PLUS_MINUS_1 to stringResource(R.string.typing_similar_length_1),
+                    SuggestionLengthFilter.PLUS_MINUS_2 to stringResource(R.string.typing_similar_length_2),
+                    SuggestionLengthFilter.PLUS_MINUS_3 to stringResource(R.string.typing_similar_length_3),
+                ),
+                selected = settings.watch { it.suggestionStrip.similarLength },
+                default = SettingsDefaults.suggestionStrip.similarLength,
+                detail = { mode ->
+                    ChoiceDetail(
+                        stringResource(
+                            when (mode) {
+                                SuggestionLengthFilter.OFF -> R.string.typing_similar_length_off_desc
+                                SuggestionLengthFilter.EXACT -> R.string.typing_similar_length_exact_desc
+                                SuggestionLengthFilter.PLUS_MINUS_1 -> R.string.typing_similar_length_1_desc
+                                SuggestionLengthFilter.PLUS_MINUS_2 -> R.string.typing_similar_length_2_desc
+                                SuggestionLengthFilter.PLUS_MINUS_3 -> R.string.typing_similar_length_3_desc
+                            },
+                        ),
+                    )
+                },
+            ) { scope.launch { repository.setSuggestionSimilarLength(it) } }
         }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(

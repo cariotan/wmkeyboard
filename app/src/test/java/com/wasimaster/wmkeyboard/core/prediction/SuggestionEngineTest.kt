@@ -2267,4 +2267,81 @@ class SuggestionEngineTest {
         dictionary.insert("conan's", 200)
         assertEquals("Conan", e.suggest("Conan", previousWord = null).first())
     }
+
+    @Test fun maxLengthDifferenceFiltersSuggestionsByLength() {
+        val dictionary = Trie().apply {
+            insert("wo", 20)
+            insert("wor", 30)
+            insert("work", 100)
+            insert("word", 90)
+            insert("works", 150)
+            insert("worked", 180)
+            insert("working", 200)
+            insert("workstation", 250)
+        }
+        val lexicon = UserLexicon(null).apply {
+            learnBigram("work", "workstation")
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), lexicon)
+
+        // Default (null): words of any length are offered.
+        val unrestricted = e.suggest("work", previousWord = null, limit = 10)
+        assertTrue("workstation" in unrestricted)
+        assertTrue("working" in unrestricted)
+
+        // Same length (0): only 4-character words for "work".
+        e.maxLengthDifference = 0
+        val exact = e.suggest("work", previousWord = null, limit = 10)
+        assertTrue(exact.isNotEmpty())
+        assertTrue(exact.all { it.length == 4 })
+        assertTrue("work" in exact)
+        assertFalse("works" in exact)
+        assertFalse("working" in exact)
+
+        // Within ±1 character: 3..5 characters.
+        e.maxLengthDifference = 1
+        val plusMinus1 = e.suggest("work", previousWord = null, limit = 10)
+        assertTrue(plusMinus1.all { kotlin.math.abs(it.length - 4) <= 1 })
+        assertTrue("works" in plusMinus1)
+        assertFalse("worked" in plusMinus1)
+        assertFalse("working" in plusMinus1)
+
+        // Within ±2 characters: 2..6 characters.
+        e.maxLengthDifference = 2
+        val plusMinus2 = e.suggest("work", previousWord = null, limit = 10)
+        assertTrue(plusMinus2.all { kotlin.math.abs(it.length - 4) <= 2 })
+        assertTrue("worked" in plusMinus2)
+        assertFalse("working" in plusMinus2)
+
+        // Within ±3 characters: 1..7 characters.
+        e.maxLengthDifference = 3
+        val plusMinus3 = e.suggest("work", previousWord = null, limit = 10)
+        assertTrue(plusMinus3.all { kotlin.math.abs(it.length - 4) <= 3 })
+        assertTrue("working" in plusMinus3)
+        assertFalse("workstation" in plusMinus3)
+
+        // Next-word predictions (empty composing) are unaffected.
+        e.maxLengthDifference = 0
+        val nextWords = e.suggest("", previousWord = "work", limit = 5)
+        assertTrue("workstation" in nextWords)
+    }
+
+    @Test fun adjacentKeySubstitutionBeatsNonDoubledDeletionForTheb() {
+        val dictionary = Trie().apply {
+            insert("the", 9771)
+            insert("they", 7817)
+            insert("them", 7004)
+            insert("then", 6965)
+            insert("turn", 5247)
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
+        // Even with no length filter, adjacent-key substitution (b -> n) beats deleting 'b'.
+        assertEquals("then", e.suggest("theb", previousWord = null, limit = 6).first())
+        // With same-length filter, "the" (length 3) is excluded from both suggestions and autocorrect.
+        e.maxLengthDifference = 0
+        val sameLength = e.suggest("theb", previousWord = null, limit = 6)
+        assertEquals("then", sameLength.first())
+        assertFalse("the" in sameLength)
+        assertTrue(e.shouldAutocorrect("theb") != "the")
+    }
 }

@@ -1175,6 +1175,98 @@ class SuggestionEngine(
     var knownWordFirst: Boolean = false
 
     /**
+     * When non-null, [suggest] keeps only candidates whose character length is
+     * within this many characters of what has been typed so far (0 means same
+     * length only). Null (the default) imposes no length limit. Next-word
+     * predictions (empty composing) and phonetic transliteration are unaffected.
+     */
+    @Volatile
+    var maxLengthDifference: Int? = null
+
+    private fun withinLengthLimit(candidate: String, composing: String, maxDiff: Int): Boolean {
+        val candLen = candidate.codePointCount(0, candidate.length)
+        val compLen = composing.codePointCount(0, composing.length)
+        return kotlin.math.abs(candLen - compLen) <= maxDiff
+    }
+
+    private fun rebalanceSingleEdits(
+        lower: String,
+        ranked: List<FuzzyBeamSearch.ScoredCandidate>,
+    ): List<FuzzyBeamSearch.ScoredCandidate> {
+        if (lower.length < 2 || ranked.isEmpty()) return ranked
+        var changed = false
+        val adjusted = ranked.map { c ->
+            if (c.edits != 1 || c.completedChars != 0 || c.slips != 0) return@map c
+            val word = c.word.lowercase()
+            val delta = when {
+                word.length == lower.length -> {
+                    val diffAt = singleDiffIndex(lower, word)
+                    if (diffAt >= 0 && proximity.areAdjacent(lower[diffAt], word[diffAt]) &&
+                        c.editCost > ADJACENT_SUB_COST_CAP
+                    ) {
+                        c.editCost - ADJACENT_SUB_COST_CAP
+                    } else {
+                        0.0
+                    }
+                }
+                word.length == lower.length - 1 -> {
+                    val delAt = singleDeletionIndex(lower, word)
+                    if (delAt >= 0 && !isDoubledAt(lower, delAt)) {
+                        -NON_DOUBLED_DELETION_SURCHARGE
+                    } else {
+                        0.0
+                    }
+                }
+                else -> 0.0
+            }
+            if (delta == 0.0) {
+                c
+            } else {
+                changed = true
+                FuzzyBeamSearch.ScoredCandidate(
+                    word = c.word,
+                    score = c.score + delta,
+                    editCost = (c.editCost - delta).coerceAtLeast(0.0),
+                    edits = c.edits,
+                    completedChars = c.completedChars,
+                    tier = c.tier,
+                    dictScore = if (c.dictScore.isFinite()) c.dictScore + delta else c.dictScore,
+                    userScore = if (c.userScore.isFinite()) c.userScore + delta else c.userScore,
+                    accents = c.accents,
+                    slips = c.slips,
+                )
+            }
+        }
+        if (!changed) return ranked
+        return adjusted.sortedWith(
+            compareByDescending<FuzzyBeamSearch.ScoredCandidate> { it.score }.thenBy { it.word },
+        )
+    }
+
+    private fun singleDiffIndex(a: String, b: String): Int {
+        var diff = -1
+        for (i in a.indices) {
+            if (a[i] != b[i]) {
+                if (diff >= 0) return -1
+                diff = i
+            }
+        }
+        return diff
+    }
+
+    private fun singleDeletionIndex(longer: String, shorter: String): Int {
+        var i = 0
+        while (i < shorter.length && longer[i] == shorter[i]) i++
+        for (j in i until shorter.length) {
+            if (longer[j + 1] != shorter[j]) return -1
+        }
+        return i
+    }
+
+    private fun isDoubledAt(s: String, index: Int): Boolean =
+        (index > 0 && s[index] == s[index - 1]) || (index + 1 < s.length && s[index] == s[index + 1])
+
+    /**
      * Whether the words a Vietnamese syllable could be with its marks on
      * ([VietnameseForms]) come before the longer words it starts. Off by
      * default: they are on the strip either way, ranked with everything else.
@@ -3422,7 +3514,7 @@ class SuggestionEngine(
             maxEdits = maxOf(FuzzyBeamSearch.defaultMaxEdits(lower.length), typoAllowance(lower.length)),
             touch = scoring, habits = editHabitsField, keys = keys,
         )
-        val ranked = mergeToneStyles(lower, dampMismatchedLanguages(walked))
+        val ranked = rebalanceSingleEdits(lower, mergeToneStyles(lower, dampMismatchedLanguages(walked)))
         rankedWalk = RankedWalk(lower, gen, lexGen, k, touch?.let(::ArrayList), keys, ranked)
         return ranked
     }
@@ -4931,6 +5023,19 @@ class SuggestionEngine(
 
         /** How much deeper a list is asked for when [ownWordsHidden] cuts most of it. */
         private const val OWN_WORDS_DEPTH = 6
+        /**
+         * Upper bound on the edit cost of a single adjacent-key substitution
+         * (`theb` -> `then`), so a clean tap on a neighbouring key never gets
+         * pushed all the way to [FuzzyBeamSearch.COST_SUB_FAR] alongside far keys.
+         */
+        private val ADJACENT_SUB_COST_CAP = -ln(0.55)
+        /**
+         * Extra cost on deleting a single non-doubled letter (`theb` -> `the`),
+         * so a high-frequency shorter word does not outrank a same-length
+         * adjacent-key typo (`then`). Doubled letters (`helllo` -> `hello`)
+         * keep their original cheap cost.
+         */
+        private const val NON_DOUBLED_DELETION_SURCHARGE = 0.65
 
         /** How many readings of an ambiguous buffer dense mode fans out from. */
         private const val OCTOPUS_AMBIGUOUS_HEADS = 3
@@ -4987,14 +5092,25 @@ class SuggestionEngine(
     ): List<String> {
         // A phonetic layout's readings and the words a set of keys spells are
         // what a space commits, so those lists are never cut.
-        val cut = ownWordsHidden && completionLanguage == null && keys?.isAmbiguous != true &&
+        val cutOwn = ownWordsHidden && completionLanguage == null && keys?.isAmbiguous != true &&
             phoneticBackend(phoneticLanguage) == null
+        val maxDiff = maxLengthDifference?.takeIf {
+            composing.isNotEmpty() && phoneticBackend(phoneticLanguage) == null
+        }
+        val deepen = cutOwn || maxDiff != null
         val ranked = suggestAll(
-            composing, previousWord, phoneticLanguage, if (cut) limit * OWN_WORDS_DEPTH else limit, touch,
+            composing, previousWord, phoneticLanguage, if (deepen) limit * OWN_WORDS_DEPTH else limit, touch,
             previousWord2, recentWords, allowRerank, keys, previousWord3, phoneticSlots, completionLanguage,
             spellSuggestions,
         )
-        return if (cut) ranked.filter { offeredWithoutOwn(it, composing) }.take(limit) else ranked
+        if (!deepen) return ranked
+        return ranked.asSequence()
+            .filter {
+                (!cutOwn || offeredWithoutOwn(it, composing)) &&
+                    (maxDiff == null || withinLengthLimit(it, composing, maxDiff))
+            }
+            .take(limit)
+            .toList()
     }
 
     /** [suggest] before [ownWordsHidden] has its say. */
@@ -8174,15 +8290,27 @@ class SuggestionEngine(
             ),
             previousWord,
         )
-        val fixed = decision.apply ?: return decision
+        val maxDiff = maxLengthDifference
+        val bounded = if (maxDiff != null && word.isNotEmpty()) {
+            val allowedApply = decision.apply?.takeIf { withinLengthLimit(it, word, maxDiff) }
+            val allowedOffer = decision.offer?.takeIf { withinLengthLimit(it, word, maxDiff) }
+            if (allowedApply != decision.apply || allowedOffer != decision.offer) {
+                decision.copy(apply = allowedApply, offer = allowedOffer)
+            } else {
+                decision
+            }
+        } else {
+            decision
+        }
+        val fixed = bounded.apply ?: return bounded
         // Single letters are never autocorrected to a different word; only
         // case-only repairs of the same letter (e.g. "i" -> "I") may apply.
         if (isSingleChar(word) && !fixed.equals(word, ignoreCase = true)) {
             return NO_CORRECTION
         }
-        if (!ownCapital || word.firstOrNull()?.isUpperCase() != true) return decision
+        if (!ownCapital || word.firstOrNull()?.isUpperCase() != true) return bounded
         val lower = word.lowered()
-        if (inDictionaries(lower) || userLexicon.isEstablished(lower, learnedWordMinCount)) return decision
+        if (inDictionaries(lower) || userLexicon.isEstablished(lower, learnedWordMinCount)) return bounded
         return CorrectionDecision(offer = fixed)
     }
 
@@ -9890,9 +10018,17 @@ class SuggestionEngine(
         // judged: a rank-20 word must never fire as a correction, nor may it
         // appear as the runner-up that tightens (or loosens) the gate.
         val typos = typoAllowance(lower.length)
+        val maxDiff = maxLengthDifference
+        val autocorrectPool = if (maxDiff != null) {
+            FuzzyBeamSearch.AUTOCORRECT_K * OWN_WORDS_DEPTH
+        } else {
+            FuzzyBeamSearch.AUTOCORRECT_K
+        }
         val shaped = rankedFor(
-            lower, FuzzyBeamSearch.AUTOCORRECT_K / 2, touch, keys,
-        ).take(FuzzyBeamSearch.AUTOCORRECT_K).filter { c ->
+            lower, autocorrectPool / 2, touch, keys,
+        ).filter { c ->
+            maxDiff == null || withinLengthLimit(c.word, lower, maxDiff)
+        }.take(FuzzyBeamSearch.AUTOCORRECT_K).filter { c ->
             // Silent replacement only trusts classic one-edit shapes: a single
             // edit within one character of the typed length, or the
             // one-extra-letter completion the old insert-at-end edit produced.
