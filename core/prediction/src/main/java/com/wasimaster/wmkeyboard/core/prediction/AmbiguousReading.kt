@@ -38,6 +38,12 @@ object AmbiguousReading {
      */
     fun pick(candidates: List<String>, typed: String, keys: KeySets, corrects: Boolean): String? {
         if (typed.isEmpty() || candidates.isEmpty()) return null
+        // Never autocorrect or expand a single letter/tap into a multi-letter word.
+        if (typed.codePointCount(0, typed.length) <= 1) {
+            for (c in candidates) if (consumed(c, typed, keys, 0, 0, 0) == c.length) return c
+            for (c in candidates) consumed(c, typed, keys, 0, 0, 0)?.let { return c.substring(0, it) }
+            return typed
+        }
         if (corrects) {
             for (c in candidates) {
                 if (consumed(c, typed, keys, 0, 0, 0) == c.length || consumed(c, typed, keys, 0, 0, 1) == c.length) return c

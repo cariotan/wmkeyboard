@@ -28017,6 +28017,7 @@ open class WMKeyboardService : InputMethodService() {
      */
     private fun stripHeadForSpace(state: KeyboardUiState, typed: String, suggestions: List<String>?): String? {
         if (!state.settings.correction.spaceTakesTop || typed.isEmpty() || suggestions.isNullOrEmpty()) return null
+        if (typed.codePointCount(0, typed.length) <= 1) return null
         if (!state.correctsWords || !state.allowsTypingIntelligence) return null
         if (state.composer.isTransliterating || state.composer.isConversion || state.layouts.ambiguousKeys) return null
         val head = suggestions.first()
@@ -28424,7 +28425,10 @@ open class WMKeyboardService : InputMethodService() {
                     suggestionEngine?.let { vietnameseCommit(state, typed, vietnameseComposed).decide(it) }
                         ?: SuggestionEngine.NO_CORRECTION
                 }
-                corrected = decision.apply?.takeIf { it != vietnameseComposed && !declinedHere }
+                corrected = decision.apply?.takeIf {
+                    it != vietnameseComposed && !declinedHere &&
+                        !(vietnameseComposed.codePointCount(0, vietnameseComposed.length) <= 1 && !it.equals(vietnameseComposed, ignoreCase = true))
+                }
                 offered = decision.offer?.takeIf { it != vietnameseComposed && !declinedHere }
                 obviousness = decision.obviousness
                 corrected ?: vietnameseComposed
@@ -28489,7 +28493,10 @@ open class WMKeyboardService : InputMethodService() {
                         ownCapital = composingCaseTrusted,
                     ) ?: SuggestionEngine.NO_CORRECTION
                 }
-                corrected = decision.apply?.takeIf { it != typed && !declinedHere }
+                corrected = decision.apply?.takeIf {
+                    it != typed && !declinedHere &&
+                        !(typed.codePointCount(0, typed.length) <= 1 && !it.equals(typed, ignoreCase = true))
+                }
                 offered = decision.offer?.takeIf { it != typed && !declinedHere }
                 obviousness = decision.obviousness
                 // Space takes the top suggestion: what the gate turned down,
@@ -38382,7 +38389,10 @@ open class WMKeyboardService : InputMethodService() {
                     typed = typed,
                     isPhonetic = false,
                     phoneticTop = null,
-                    correction = decision.apply?.takeIf { it != held },
+                    correction = decision.apply?.takeIf {
+                        it != held &&
+                            !(held.codePointCount(0, held.length) <= 1 && !it.equals(held, ignoreCase = true))
+                    },
                     offer = decision.offer?.takeIf { it != held },
                     certainty = decision.certainty,
                     complexity = decision.complexity,

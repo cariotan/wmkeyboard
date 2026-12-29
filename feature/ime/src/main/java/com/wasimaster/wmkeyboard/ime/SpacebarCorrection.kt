@@ -66,7 +66,14 @@ internal fun spaceOutput(word: SpaceDecision): String? {
     val apostrophe = word.apostrophe.takeIf { plain }
     val output = apostrophe
         ?: (word.correction ?: word.stripHead.takeIf { plain }).takeUnless { word.mayBeDeclined }
-    return output?.takeIf { it.isNotEmpty() && it != word.fieldWord }
+    val resolved = output?.takeIf { it.isNotEmpty() && it != word.fieldWord } ?: return null
+    if (word.board != SpaceBoard.PHONETIC &&
+        word.fieldWord.codePointCount(0, word.fieldWord.length) <= 1 &&
+        !resolved.equals(word.fieldWord, ignoreCase = true)
+    ) {
+        return null
+    }
+    return resolved
 }
 
 /**

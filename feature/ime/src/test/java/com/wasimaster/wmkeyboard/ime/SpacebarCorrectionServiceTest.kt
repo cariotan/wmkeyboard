@@ -48,6 +48,7 @@ class SpacebarCorrectionServiceTest {
         autocorrect: Boolean = true,
         secureField: Boolean = false,
         telex: Boolean = false,
+        spaceTakesTop: Boolean = false,
     ): GlideKeyboard {
         val service = GlideKeyboard(editor)
         plantPersonalStores(service)
@@ -62,7 +63,11 @@ class SpacebarCorrectionServiceTest {
         val state = glideReadyState(
             settings = KeyboardSettings(
                 learnFromTyping = false,
-                correction = AutocorrectSettings(enabled = autocorrect, spacebarPreview = preview),
+                correction = AutocorrectSettings(
+                    enabled = autocorrect,
+                    spacebarPreview = preview,
+                    spaceTakesTop = spaceTakesTop,
+                ),
             ),
             secureField = secureField,
             fieldNoSuggestions = false,
@@ -253,5 +258,19 @@ class SpacebarCorrectionServiceTest {
             settle { true }
             assertNull(SpacebarCorrectionReadout.shown.value)
         }
+    }
+
+    @Test
+    fun `space takes top suggestion never autocorrects a single letter to a word`() {
+        val editor = RecordingEditor()
+        val service = keyboardOn(editor, spaceTakesTop = true)
+
+        type(service, "t")
+        standsAlone(service)
+        settle { service.uiState.value.suggestions.isNotEmpty() }
+        assertNull(drawn(service))
+        space(service)
+
+        assertEquals("t ", editor.text.toString())
     }
 }

@@ -53,4 +53,11 @@ class AmbiguousReadingTest {
     fun `nothing to pick from is no reading`() {
         assertNull(AmbiguousReading.pick(emptyList(), "tgu", thi, corrects = true))
     }
+
+    @Test
+    fun `a single letter is never autocorrected or expanded to a word`() {
+        val ty = KeySets.of(listOf("ty"))!!
+        assertEquals("t", AmbiguousReading.pick(listOf("the", "to", "you"), "t", ty, corrects = true))
+        assertEquals("t", AmbiguousReading.pick(listOf("a", "i", "the"), "t", ty, corrects = true))
+    }
 }

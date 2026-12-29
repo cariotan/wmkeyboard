@@ -656,6 +656,8 @@ class SuggestionEngine(
         return recheckAt(commits, sentence, 2)?.let { Revision(it.wrong, it.replacement, it.followers, sure = false) }
     }
 
+    private fun isSingleChar(text: String): Boolean = text.codePointCount(0, text.length) <= 1
+
     /**
      * [recheckPrevious] for the commit [back] places before the newest: its
      * taps read again with every commit after it as the words that follow.
@@ -667,7 +669,9 @@ class SuggestionEngine(
         if (judged === marker) return null
         val taps = judged.taps ?: return null
         val wrong = judged.word.trim()
-        if (wrong.isEmpty() || wrong.any { !WordContext.isWordChar(it) && it != '\'' && it != ' ' }) return null
+        if (wrong.isEmpty() || isSingleChar(wrong) || isSingleChar(taps.typed) ||
+            wrong.any { !WordContext.isWordChar(it) && it != '\'' && it != ' ' }
+        ) return null
         val followers = commits.takeLast(back).flatMap { c ->
             c.word.trim().trimEnd { !it.isLetterOrDigit() }.split(' ').filter { it.isNotEmpty() }
         }
@@ -801,7 +805,9 @@ class SuggestionEngine(
         val taps = last.taps ?: return null
         val points = taps.points ?: return null
         val word = last.word.trim()
-        if (word.isEmpty() || ' ' in word || word.any { !WordContext.isWordChar(it) }) return null
+        if (word.isEmpty() || isSingleChar(word) || isSingleChar(taps.typed) ||
+            ' ' in word || word.any { !WordContext.isWordChar(it) }
+        ) return null
         val sentence = sentence
         if (sentence.isEmpty() || WordKey.of(sentence.last()) != WordKey.of(word)) return null
         if (standsAsTyped(taps.typed) || standsAsTyped(WordKey.of(word))) return null
@@ -8169,6 +8175,11 @@ class SuggestionEngine(
             previousWord,
         )
         val fixed = decision.apply ?: return decision
+        // Single letters are never autocorrected to a different word; only
+        // case-only repairs of the same letter (e.g. "i" -> "I") may apply.
+        if (isSingleChar(word) && !fixed.equals(word, ignoreCase = true)) {
+            return NO_CORRECTION
+        }
         if (!ownCapital || word.firstOrNull()?.isUpperCase() != true) return decision
         val lower = word.lowered()
         if (inDictionaries(lower) || userLexicon.isEstablished(lower, learnedWordMinCount)) return decision
@@ -8486,6 +8497,7 @@ class SuggestionEngine(
         previousWord: String?,
         ordinary: CorrectionDecision,
     ): CorrectionDecision {
+        if (isSingleChar(lower)) return ordinary
         val taught = correctionMemory.fixFor(lower) ?: return ordinary
         val fixed = taught.fixed
         // [withheld] and not [suppressed]: a fix to *daß* is one the user taught.
@@ -8724,7 +8736,7 @@ class SuggestionEngine(
     ): CorrectionDecision? {
         if (!readWholePhrases || lower.isEmpty() || !lower.all(WordContext::isWordChar)) return null
         noteTaps(lower, touch, timingMultiplier)
-        if (lower in TEXTING_SHORT_FORMS || standsAsTyped(lower)) return null
+        if (isSingleChar(lower) || lower in TEXTING_SHORT_FORMS || standsAsTyped(lower)) return null
         val whole = wholeReading(lower, touch, timingMultiplier) ?: return null
         whole.apply?.let { fixed ->
             return CorrectionDecision(
@@ -8820,7 +8832,9 @@ class SuggestionEngine(
      * Null when there is nothing to put back.
      */
     private fun yoFix(word: String, lower: String): CorrectionDecision? {
-        if (baseLanguage(primaryLanguageId) !in YO_LANGUAGES || CYRILLIC_IE !in lower || CYRILLIC_IO in lower) {
+        if (isSingleChar(lower) || baseLanguage(primaryLanguageId) !in YO_LANGUAGES ||
+            CYRILLIC_IE !in lower || CYRILLIC_IO in lower
+        ) {
             return null
         }
         val (twin, twinScore) = accentedLookup(lower, twin = { label, expected ->
@@ -10192,7 +10206,7 @@ class SuggestionEngine(
         // the others keep the rules.
         if (!readsWhole()) return null
         val model = touchModelField ?: return null
-        if (lower.length !in 1..WHOLE_READING_MAX_LENGTH || lower.any { !model.knows(it) }) return null
+        if (isSingleChar(lower) || lower.length > WHOLE_READING_MAX_LENGTH || lower.any { !model.knows(it) }) return null
         val call = decoderCall(timingMultiplier) ?: return null
         val points = pointsOf(lower, touch)
         val scale = call.scale
