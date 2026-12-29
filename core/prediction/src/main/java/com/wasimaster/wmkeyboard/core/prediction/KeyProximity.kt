@@ -97,6 +97,23 @@ class KeyProximity private constructor(
         }
     }
 
+    private val coords: Map<Char, Pair<Int, Int>> = buildMap {
+        for ((r, row) in rows.withIndex()) {
+            for ((i, key) in row.withIndex()) {
+                putIfAbsent(key, r to i)
+            }
+        }
+    }
+
+    /** Grid Euclidean distance in key widths between [a] and [b], or null if either is off-layout. */
+    fun distance(a: Char, b: Char): Double? {
+        val ca = coords[a] ?: return null
+        val cb = coords[b] ?: return null
+        val dr = (ca.first - cb.first).toDouble()
+        val dc = (ca.second - cb.second).toDouble()
+        return kotlin.math.hypot(dc, dr)
+    }
+
     /** The keys next to [c] on this layout, empty for one it does not draw. */
     fun neighborsOf(c: Char): String = neighbors[c].orEmpty()
 

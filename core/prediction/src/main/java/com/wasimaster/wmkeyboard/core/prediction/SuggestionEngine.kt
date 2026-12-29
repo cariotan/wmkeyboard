@@ -1195,21 +1195,35 @@ class SuggestionEngine(
     ): List<FuzzyBeamSearch.ScoredCandidate> {
         if (lower.length < 2 || ranked.isEmpty()) return ranked
         var changed = false
+        val model = touchModelField
         val adjusted = ranked.map { c ->
-            if (c.edits != 1 || c.completedChars != 0 || c.slips != 0) return@map c
+            if (c.edits != 1 || c.completedChars != 0) return@map c
             val word = c.word.lowercase()
             val delta = when {
                 word.length == lower.length -> {
                     val diffAt = singleDiffIndex(lower, word)
-                    if (diffAt >= 0 && proximity.areAdjacent(lower[diffAt], word[diffAt]) &&
-                        c.editCost > ADJACENT_SUB_COST_CAP
-                    ) {
-                        c.editCost - ADJACENT_SUB_COST_CAP
+                    if (diffAt >= 0) {
+                        val a = lower[diffAt]
+                        val b = word[diffAt]
+                        if (proximity.areAdjacent(a, b)) {
+                            if (c.editCost > ADJACENT_SUB_COST_CAP) {
+                                c.editCost - ADJACENT_SUB_COST_CAP
+                            } else {
+                                0.0
+                            }
+                        } else {
+                            val dist = keyDistance(a, b, model)
+                            if (dist != null && dist > 1.0) {
+                                -((dist - 1.0) * FAR_KEY_DISTANCE_PENALTY).coerceAtMost(MAX_FAR_KEY_PENALTY)
+                            } else {
+                                0.0
+                            }
+                        }
                     } else {
                         0.0
                     }
                 }
-                word.length == lower.length - 1 -> {
+                c.slips == 0 && word.length == lower.length - 1 -> {
                     val delAt = singleDeletionIndex(lower, word)
                     if (delAt >= 0 && !isDoubledAt(lower, delAt)) {
                         -NON_DOUBLED_DELETION_SURCHARGE
@@ -1241,6 +1255,17 @@ class SuggestionEngine(
         return adjusted.sortedWith(
             compareByDescending<FuzzyBeamSearch.ScoredCandidate> { it.score }.thenBy { it.word },
         )
+    }
+
+    private fun keyDistance(a: Char, b: Char, model: KeyTouchModel?): Double? {
+        if (model != null) {
+            val ca = model.center(a)
+            val cb = model.center(b)
+            if (ca != null && cb != null) {
+                return hypot((ca.x - cb.x).toDouble(), (ca.y - cb.y).toDouble())
+            }
+        }
+        return proximity.distance(a, b)
     }
 
     private fun singleDiffIndex(a: String, b: String): Int {
@@ -5029,6 +5054,13 @@ class SuggestionEngine(
          * pushed all the way to [FuzzyBeamSearch.COST_SUB_FAR] alongside far keys.
          */
         private val ADJACENT_SUB_COST_CAP = -ln(0.55)
+        /**
+         * Extra cost per key-width beyond 1.0 for non-adjacent single-key
+         * substitutions, so keys 2+ rows away (`theu` -> `then`) pay more than
+         * closer keys instead of flat-capping at [FuzzyBeamSearch.COST_SUB_FAR].
+         */
+        private const val FAR_KEY_DISTANCE_PENALTY = 0.75
+        private const val MAX_FAR_KEY_PENALTY = 2.5
         /**
          * Extra cost on deleting a single non-doubled letter (`theb` -> `the`),
          * so a high-frequency shorter word does not outrank a same-length

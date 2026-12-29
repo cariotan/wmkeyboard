@@ -2344,4 +2344,39 @@ class SuggestionEngineTest {
         assertFalse("the" in sameLength)
         assertTrue(e.shouldAutocorrect("theb") != "the")
     }
+
+    @Test fun adjacentKeySubstitutionBeatsFarKeyEvenWithCleanTouchAndSlipFlag() {
+        val dictionary = Trie().apply {
+            insert("the", 9771)
+            insert("they", 7817)
+            insert("them", 7004)
+            insert("then", 6965)
+        }
+        val model = KeyTouchModel(
+            mapOf(
+                't' to TouchPoint(4f, 0f),
+                'y' to TouchPoint(5f, 0f),
+                'u' to TouchPoint(6f, 0f),
+                'e' to TouchPoint(2f, 0f),
+                'h' to TouchPoint(5.5f, 1f),
+                'b' to TouchPoint(4.5f, 2f),
+                'n' to TouchPoint(5.5f, 2f),
+                'm' to TouchPoint(6.5f, 2f),
+            ),
+        )
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null)).apply {
+            touchModel = model
+        }
+        // Clean center taps on t, h, e, u: 'y' is adjacent to 'u' (d = 1.0, inside slipRadius),
+        // while 'n' is 2 rows away (d > 2.0). "they" must clearly beat "then".
+        val taps = listOf(
+            TouchPoint(4f, 0f),
+            TouchPoint(5.5f, 1f),
+            TouchPoint(2f, 0f),
+            TouchPoint(6f, 0f),
+        )
+        val ranked = e.suggest("theu", previousWord = null, limit = 6, touch = taps)
+        assertEquals("they", ranked.first())
+        assertTrue(ranked.indexOf("they") < ranked.indexOf("then"))
+    }
 }
