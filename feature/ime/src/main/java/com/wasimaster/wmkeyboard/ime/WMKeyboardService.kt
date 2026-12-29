@@ -11985,6 +11985,7 @@ open class WMKeyboardService : InputMethodService() {
             // conversion still running was for it too.
             macroUndo.clear()
             clearAiRewriteUndo()
+            clearWordAddUndo()
             macroJob?.cancel()
             macroSeq++
             // And the words Learn from text read: they were this field's.
@@ -30207,6 +30208,8 @@ open class WMKeyboardService : InputMethodService() {
         }
         if (action == StripOfferAction.UndoAiRewrite) return undoAiRewrite()
         if (action == StripOfferAction.DismissAiRewriteUndo) return clearAiRewriteUndo()
+        if (action == StripOfferAction.UndoWordAdd) return undoWordAdd()
+        if (action == StripOfferAction.DismissWordAddUndo) return clearWordAddUndo()
         if (_uiState.value.learnOffer != null) {
             when (action) {
                 is StripOfferAction.Accept -> acceptLearnOffer()
@@ -40260,6 +40263,7 @@ open class WMKeyboardService : InputMethodService() {
                 revision = null
                 val fix = Revision(caret.word, suggestion, caret.start + suggestion.length)
                 suggestionEngine?.noteCommit(suggestion, _uiState.value.suggestions)
+                maybeAddUnknownPickedWord(suggestion, _uiState.value)
                 learn(
                     suggestion,
                     reinforcement = 2,
@@ -40339,6 +40343,7 @@ open class WMKeyboardService : InputMethodService() {
             )
             val fix = Revision(caret.word, suggestion, wordStart + suggestion.length)
             suggestionEngine?.noteCommit(suggestion, _uiState.value.suggestions)
+            maybeAddUnknownPickedWord(suggestion, _uiState.value)
             learn(
                 suggestion,
                 reinforcement = 2,
@@ -40611,6 +40616,7 @@ open class WMKeyboardService : InputMethodService() {
                 revision = null
                 r.finish(word)?.let { resolveRevision(it) }
             }
+            maybeAddUnknownPickedWord(word, pickState)
             learn(
                 word,
                 reinforcement = 2,
@@ -71209,6 +71215,59 @@ open class WMKeyboardService : InputMethodService() {
         }
     }
 
+    private var wordAddUndoJob: Job? = null
+
+    /**
+     * When the user taps a suggestion strip word that no dictionary knows yet,
+     * add it immediately the same way "Add {word}" from the hold menu does,
+     * and offer a brief undo chip on the strip so the add can be taken back.
+     */
+    private fun maybeAddUnknownPickedWord(word: String, state: KeyboardUiState) {
+        if (!learningAllowed) return
+        if (fancyStyleFor(state) != null && FancyStyles.unstyle(word) != word) return
+        val cleaned = word.trim { !WordContext.isWordChar(it) }
+        if (cleaned.length < 2 || !WordContext.isLearnableWord(cleaned)) return
+        if (isKnownWord(cleaned)) return
+        if (!state.composer.isPlausibleWord(cleaned)) return
+        addTypedWord(cleaned, composing = true, vibrate = false, refresh = false)
+        offerWordAddUndo(cleaned)
+    }
+
+    private fun offerWordAddUndo(word: String) {
+        wordAddUndoJob?.cancel()
+        _uiState.update { it.copy(undoChips = it.undoChips.copy(wordAddUndo = word)) }
+        wordAddUndoJob = serviceScope.launch {
+            delay(WORD_ADD_UNDO_CHIP_MS)
+            clearWordAddUndo()
+        }
+    }
+
+    private fun clearWordAddUndo() {
+        wordAddUndoJob?.cancel()
+        wordAddUndoJob = null
+        if (_uiState.value.wordAddUndo != null) {
+            _uiState.update { it.copy(undoChips = it.undoChips.copy(wordAddUndo = null)) }
+        }
+    }
+
+    private fun undoWordAdd() {
+        val word = _uiState.value.wordAddUndo ?: return
+        vibrate()
+        clearWordAddUndo()
+        userLexicon.forget(word)
+        forgetSpellings(word)
+        pendingLearn.forget(word)
+        learningBuffer.drop(word)
+        saveWordsForOpenPage()
+        serviceScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                SystemUserDictionary.remove(applicationContext, word)
+            }
+            if (removed) reloadSystemDictionary()
+        }
+        refreshSuggestions()
+    }
+
     /**
      * "This is a word, and this is how it is spelled": into the personal
      * dictionary at full strength, like [acceptLearnOffer], with the capitals
@@ -71216,10 +71275,15 @@ open class WMKeyboardService : InputMethodService() {
      * menu, which is as deliberate as it gets. A word on the never-suggest
      * list is taken off it, since adding it says the opposite.
      */
-    private fun addTypedWord(typed: String, composing: Boolean = true) {
+    private fun addTypedWord(
+        typed: String,
+        composing: Boolean = true,
+        vibrate: Boolean = true,
+        refresh: Boolean = true,
+    ) {
         val word = typed.trim()
         if (word.isEmpty()) return
-        vibrate()
+        if (vibrate) vibrate()
         clearLearnOffer()
         pendingLearn.forget(word)
         // The user has answered for this word by hand, which beats anything
@@ -71241,7 +71305,7 @@ open class WMKeyboardService : InputMethodService() {
                 SystemUserDictionary.add(applicationContext, word)
             }
         }
-        refreshSuggestions()
+        if (refresh) refreshSuggestions()
     }
 
     /**
@@ -78500,6 +78564,9 @@ open class WMKeyboardService : InputMethodService() {
 
         /** How long "Undo rewrite" stays on the strip once the AI panel is closed (#1813). */
         private const val AI_UNDO_CHIP_MS = 10_000L
+
+        /** How long "Undo add" stays on the strip after tapping an unknown suggestion adds it. */
+        private const val WORD_ADD_UNDO_CHIP_MS = 8_000L
 
         /**
          * How much text behind the caret is read to tell an opening quote from

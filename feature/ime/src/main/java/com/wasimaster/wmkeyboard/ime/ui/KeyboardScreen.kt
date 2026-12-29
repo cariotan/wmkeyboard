@@ -4776,6 +4776,8 @@ private fun TopBar(
         state.deletionUndo != null ||
         // And the AI's (#1813), up for a few seconds after its panel closes.
         state.aiRewriteUndo ||
+        // And the undo chip after tapping an unknown suggestion adds it.
+        state.wordAddUndo != null ||
         // Stickers a typed word asked for, in the styles that draw them here.
         stickerStripShows(state) ||
         // The one-time-code chip counts as strip content for the same reason
@@ -6102,6 +6104,26 @@ private fun RowScope.StripOfferChips(
             stretch = !shares && !chipsAtEnd,
             modifier = if (shares || chipsAtEnd) {
                 Modifier.besideWords(suggestionsShowing).widthIn(max = 200.dp).padding(horizontal = 4.dp)
+            } else {
+                Modifier.weight(1f).padding(horizontal = 4.dp)
+            },
+        )
+        if (!shares) return true
+    }
+    // An unknown word tapped on the strip was added to the personal dictionary;
+    // offer a quick undo chip alongside the next-word suggestions.
+    val wordAddUndo = state.wordAddUndo
+    if (wordAddUndo != null) {
+        val shares = suggestionsShowing || state.smart != null
+        OfferChip(
+            label = stringResource(R.string.ime_word_add_undo_chip, wordAddUndo),
+            icon = Icons.AutoMirrored.Outlined.Undo,
+            declineDescription = stringResource(R.string.ime_word_add_undo_dismiss_desc),
+            onAccept = { onStripOfferAction(StripOfferAction.UndoWordAdd) },
+            onDecline = { onStripOfferAction(StripOfferAction.DismissWordAddUndo) },
+            stretch = !shares && !chipsAtEnd,
+            modifier = if (shares || chipsAtEnd) {
+                Modifier.besideWords(suggestionsShowing).widthIn(max = 220.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },

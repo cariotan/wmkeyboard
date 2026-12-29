@@ -2956,6 +2956,12 @@ sealed interface StripOfferAction {
 
     /** The same chip's ✕: keep the AI's text. */
     data object DismissAiRewriteUndo : StripOfferAction
+
+    /** The "Undo add" chip: remove the unknown word just added by tapping it on the strip. */
+    data object UndoWordAdd : StripOfferAction
+
+    /** The same chip's ✕: keep the added word. */
+    data object DismissWordAddUndo : StripOfferAction
 }
 
 /**
@@ -3782,6 +3788,12 @@ data class UndoChips(
      * panel, and on the strip for a few seconds once the panel is closed.
      */
     val aiRewrite: Boolean = false,
+    /**
+     * An unknown word tapped on the suggestion strip was added to the
+     * personal dictionary; offered on the strip briefly so the add can be
+     * undone with one tap.
+     */
+    val wordAddUndo: String? = null,
 )
 /** What the enter key and the smart punctuation key show in place of their laid-out faces. */
 data class KeyFaces(
@@ -5094,6 +5106,7 @@ data class KeyboardUiState(
     val correctionUndo: String? get() = undoChips.correctionUndo
     val deletionUndo: DeletionChip? get() = undoChips.deletionUndo
     val aiRewriteUndo: Boolean get() = undoChips.aiRewrite
+    val wordAddUndo: String? get() = undoChips.wordAddUndo
     val glideWord: String? get() = glideStroke.glideWord
     val glidePhrase: List<String> get() = glideStroke.glidePhrase
     val glideCase: GlideCase get() = glideStroke.glideCase
