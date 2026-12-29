@@ -1279,6 +1279,22 @@ class SuggestionEngine(
         return diff
     }
 
+    private fun isFarSingleSub(lower: String, candidate: String): Boolean {
+        if (lower.length != candidate.length) return false
+        val diffAt = singleDiffIndex(lower, candidate)
+        return diffAt >= 0 && !proximity.areAdjacent(lower[diffAt], candidate[diffAt])
+    }
+
+    private fun hasAdjacentSingleSub(
+        lower: String,
+        walked: List<FuzzyBeamSearch.ScoredCandidate>,
+    ): Boolean = walked.any { c ->
+        c.edits == 1 && c.completedChars == 0 && c.word.length == lower.length && !suppressed(c.word) &&
+            singleDiffIndex(lower, c.word.lowercase()).let { at ->
+                at >= 0 && proximity.areAdjacent(lower[at], c.word.lowercase()[at])
+            }
+    }
+
     private fun singleDeletionIndex(longer: String, shorter: String): Int {
         var i = 0
         while (i < shorter.length && longer[i] == shorter[i]) i++
@@ -5059,8 +5075,15 @@ class SuggestionEngine(
          * substitutions, so keys 2+ rows away (`theu` -> `then`) pay more than
          * closer keys instead of flat-capping at [FuzzyBeamSearch.COST_SUB_FAR].
          */
-        private const val FAR_KEY_DISTANCE_PENALTY = 0.75
-        private const val MAX_FAR_KEY_PENALTY = 2.5
+        private const val FAR_KEY_DISTANCE_PENALTY = 1.25
+        private const val MAX_FAR_KEY_PENALTY = 4.0
+        /**
+         * Maximum score gap (in engine nats) from the leader within which
+         * [reranker] may reorder candidates. Prevents rank-only n-gram
+         * reranking from promoting a far-key typo (`theu` -> `then`) over a
+         * much closer adjacent-key fix (`they`).
+         */
+        private const val RERANK_MAX_SCORE_GAP = 1.2
         /**
          * Extra cost on deleting a single non-doubled letter (`theb` -> `the`),
          * so a high-frequency shorter word does not outrank a same-length
@@ -5476,13 +5499,24 @@ class SuggestionEngine(
         }
 
         // Optional model pass over the head of the list; null keeps our order.
-        val reordered = if (allowRerank && reranker !== CandidateReranker.NONE) {
-            val pool = ranked.take(RERANK_POOL)
-            reranker.rerank(
-                RerankContext(composing, previousWord, recentWords, previousWord2, previousWord3), pool,
-            )
-                ?.filter { it in pool }
-                ?.let { it + ranked.filterNot(it::contains) }
+        // Only candidates close in score to the leader may be reordered, so a
+        // rank-only n-gram reranker cannot promote a far-key typo (`theu` ->
+        // `then`) ahead of an adjacent-key fix (`they`).
+        val reordered = if (allowRerank && reranker !== CandidateReranker.NONE && ranked.size >= 2) {
+            val scoreOf = { word: String ->
+                byLower[WordKey.of(inToneStyle(word, lower))]?.second ?: Double.NEGATIVE_INFINITY
+            }
+            val leaderScore = scoreOf(ranked.first())
+            val eligible = ranked.take(RERANK_POOL).filter { leaderScore - scoreOf(it) <= RERANK_MAX_SCORE_GAP }
+            if (eligible.size >= 2) {
+                reranker.rerank(
+                    RerankContext(composing, previousWord, recentWords, previousWord2, previousWord3), eligible,
+                )
+                    ?.filter { it in eligible }
+                    ?.let { it + ranked.filterNot(it::contains) }
+            } else {
+                null
+            }
         } else {
             null
         }
@@ -10038,11 +10072,15 @@ class SuggestionEngine(
             null
         }
         whole?.apply?.let { fixed ->
-            return CorrectionDecision(
-                apply = matchCase(word, fixed),
-                certainty = whole.certainty,
-                complexity = if (' ' in fixed) 1.0 else complexityOfEdit(lower, fixed),
-            )
+            val farOverAdjacent = isFarSingleSub(lower, fixed.lowered()) &&
+                hasAdjacentSingleSub(lower, rankedFor(lower, FuzzyBeamSearch.AUTOCORRECT_K / 2, touch, keys))
+            if (!farOverAdjacent) {
+                return CorrectionDecision(
+                    apply = matchCase(word, fixed),
+                    certainty = whole.certainty,
+                    complexity = if (' ' in fixed) 1.0 else complexityOfEdit(lower, fixed),
+                )
+            }
         }
 
         // The walk ranks WALK_K deep for the strip's context boosts, but the

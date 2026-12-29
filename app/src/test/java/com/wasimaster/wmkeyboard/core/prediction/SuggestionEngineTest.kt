@@ -2378,5 +2378,11 @@ class SuggestionEngineTest {
         val ranked = e.suggest("theu", previousWord = null, limit = 6, touch = taps)
         assertEquals("they", ranked.first())
         assertTrue(ranked.indexOf("they") < ranked.indexOf("then"))
+
+        // Even with strong bigram context and a reranker trying to promote "then",
+        // the far-key substitution (u -> n, 2 rows away) cannot overtake adjacent (u -> y).
+        e.reranker = CandidateReranker { _, pool -> pool.sortedByDescending { it == "then" } }
+        val reranked = e.suggest("theu", previousWord = "and", limit = 6, touch = taps, allowRerank = true)
+        assertEquals("they", reranked.first())
     }
 }
