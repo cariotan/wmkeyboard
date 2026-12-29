@@ -34,18 +34,38 @@ internal fun KeyboardUiState.pickSpaceWaitsHere(): Boolean =
         spaceWaitsHere()
 
 /**
+ * Whether a non-whitespace character already stands immediately after the caret
+ * (for example, typing or picking a word in front of existing text like
+ * `hel|world`). Spaces, tabs, no-break spaces, and line breaks do not count.
+ */
+internal fun hasCharacterAfterCaret(after: CharSequence?): Boolean =
+    !after.isNullOrEmpty() && !after[0].isWhitespace() && !spacedAfterCaret(after)
+
+/**
+ * Whether a picked word's space should wait for the next key under
+ * [pickSpaceWaitsHere] given the text [after] the caret: when a non-whitespace
+ * character already sits right after the caret, the space goes in immediately
+ * so the picked word does not run into what follows.
+ */
+internal fun shouldDeferPickSpace(pickSpaceWaitsHere: Boolean, after: CharSequence?): Boolean =
+    pickSpaceWaitsHere && !hasCharacterAfterCaret(after)
+
+/**
  * Whether a manual Space press holds its space back for the next key when
  * "Wait for the next key before a space" is on: only for an ordinary ASCII
- * space when no space is already waiting (a second press inserts the space)
- * and non-whitespace text stands behind the caret (a space on an empty line
- * or after whitespace inserts immediately).
+ * space when no space is already waiting (a second press inserts the space),
+ * non-whitespace text stands behind the caret (a space on an empty line or
+ * after whitespace inserts immediately), and no non-whitespace character
+ * already stands after the caret (a space before existing text inserts
+ * immediately).
  */
 internal fun shouldDeferManualSpace(
     spaceWaitsHere: Boolean,
     space: String,
     alreadyDeferred: Boolean,
     hasTextBehind: Boolean,
-): Boolean = spaceWaitsHere && space == " " && !alreadyDeferred && hasTextBehind
+    hasCharAfter: Boolean = false,
+): Boolean = spaceWaitsHere && space == " " && !alreadyDeferred && hasTextBehind && !hasCharAfter
 
 /**
  * The address bar's text before the caret, [before], with the spaces between

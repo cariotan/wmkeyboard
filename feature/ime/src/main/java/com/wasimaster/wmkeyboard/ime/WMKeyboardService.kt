@@ -25459,6 +25459,7 @@ open class WMKeyboardService : InputMethodService() {
                 space = space,
                 alreadyDeferred = spaceWasDeferred,
                 hasTextBehind = owedSpaceHasTextBehind(ic),
+                hasCharAfter = hasCharacterAfterCaret(ic.getTextAfterCursor(1, 0)),
             )
         ) {
             deferredWordSpace = true
@@ -40528,7 +40529,8 @@ open class WMKeyboardService : InputMethodService() {
         // In front of a mark that closes up onto the word ("question⌶?"), the
         // space waits for a letter instead of landing between them (#679), and
         // so does every pick's in an address bar the user asked it of.
-        val deferSpace = autoSpace && !spaced && (pickSpaceWaits(pickState, rest, next) || pickState.pickSpaceWaitsHere())
+        val deferSpace = autoSpace && !spaced &&
+            (pickSpaceWaits(pickState, rest, next) || shouldDeferPickSpace(pickState.pickSpaceWaitsHere(), next))
         val tail = if (autoSpace && rest == null && !spaced && !deferSpace) " " else ""
         // Commit in the case the strip is showing: a shift held over the strip
         // capitalizes the word the user is about to pick, matching the chip.
@@ -40817,8 +40819,9 @@ open class WMKeyboardService : InputMethodService() {
             // the word, in front of the space it already has.
             spacedAfterCaret(after) -> PickSpacing("", 1, false)
             markHugsCaretWord(after) -> PickSpacing("", 1, true)
-            // An address bar asked to wait (#679): the next key decides.
-            state.pickSpaceWaitsHere() -> PickSpacing("", 1, true)
+            // An address bar asked to wait (#679): the next key decides, unless
+            // a character already follows the caret.
+            shouldDeferPickSpace(state.pickSpaceWaitsHere(), after) -> PickSpacing("", 1, true)
             else -> PickSpacing(" ", 1, false)
         }
     }
@@ -40902,7 +40905,8 @@ open class WMKeyboardService : InputMethodService() {
         val rest = if (autoSpace) pickedWordRest(ic, state, word, after) else null
         val next = if (rest == null) after else rest.next
         val spaced = autoSpace && spaceToStepOver(next)
-        val deferSpace = autoSpace && !spaced && (pickSpaceWaits(state, rest, next) || state.pickSpaceWaitsHere())
+        val deferSpace = autoSpace && !spaced &&
+            (pickSpaceWaits(state, rest, next) || shouldDeferPickSpace(state.pickSpaceWaitsHere(), next))
         val tail = if (autoSpace && rest == null && !spaced && !deferSpace) " " else ""
         val committed = state.chipCase(word)
         ic.commitText(lead + committed + tail, pickCaretOffset(spaced) + (rest?.text?.length ?: 0))

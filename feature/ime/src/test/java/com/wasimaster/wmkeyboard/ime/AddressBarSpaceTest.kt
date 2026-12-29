@@ -97,5 +97,41 @@ class AddressBarSpaceTest {
                 hasTextBehind = true,
             ),
         )
+        // A non-whitespace character already after the caret inserts immediately.
+        assertFalse(
+            shouldDeferManualSpace(
+                spaceWaitsHere = true,
+                space = " ",
+                alreadyDeferred = false,
+                hasTextBehind = true,
+                hasCharAfter = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `character after caret is detected only for non-whitespace`() {
+        assertFalse(hasCharacterAfterCaret(null))
+        assertFalse(hasCharacterAfterCaret(""))
+        assertFalse(hasCharacterAfterCaret(" "))
+        assertFalse(hasCharacterAfterCaret("\u00A0"))
+        assertFalse(hasCharacterAfterCaret("\t"))
+        assertFalse(hasCharacterAfterCaret("\n"))
+        assertFalse(hasCharacterAfterCaret("\r"))
+        assertTrue(hasCharacterAfterCaret("w"))
+        assertTrue(hasCharacterAfterCaret("1"))
+        assertTrue(hasCharacterAfterCaret("("))
+        assertTrue(hasCharacterAfterCaret("."))
+    }
+
+    @Test
+    fun `pick space does not wait when a non-whitespace character already follows`() {
+        assertTrue(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = null))
+        assertTrue(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = ""))
+        assertTrue(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = "\n"))
+        assertTrue(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = " "))
+        assertFalse(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = "w"))
+        assertFalse(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = "("))
+        assertFalse(shouldDeferPickSpace(pickSpaceWaitsHere = false, after = ""))
     }
 }
