@@ -78,6 +78,9 @@
     <string name="shell_debug_log_system_subtitle">Add the Android log of this app to the report</string>
     <!-- Long explanation behind the "?" button on the "Include the system log" row. -->
     <string name="shell_debug_log_system_info">The keyboard writes the app log above. It holds only what the keyboard chose to record. The system log is everything this app printed, including its libraries. It helps more with a problem that is difficult to repeat. The keyboard does not control what goes into it. Read the system log before you send it to anyone.</string>
+    <string name="shell_debug_log_suggestions_title">Log suggestion scoring</string>
+    <string name="shell_debug_log_suggestions_subtitle">Record candidate scores and ranking steps for typed words</string>
+    <string name="shell_debug_log_suggestions_info">Off by default. Turn this on briefly to record how the suggestion engine scores and ranks each typed word in the log below, then copy the report and turn it back off. Resets automatically when the keyboard restarts.</string>
 
     <!-- Debug log screen: the Diagnostic build group. Only a build made with the crash screen turned on shows it. -->
     <string name="shell_debug_log_diagnostic_title">Diagnostic build</string>

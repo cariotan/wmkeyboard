@@ -116,6 +116,14 @@ object DebugLog {
     @Volatile
     private var handlerInstalled = false
 
+    /**
+     * Opt-in session toggle (from About → Debug log) that records per-word
+     * suggestion scoring and ranking breakdowns. Off by default and never
+     * persisted across restarts.
+     */
+    @Volatile
+    var logSuggestions: Boolean = false
+
     /** Guards against a crash *inside* the crash path looping the handler. */
     @Volatile
     private var handlingCrash = false

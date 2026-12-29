@@ -1183,6 +1183,10 @@ class SuggestionEngine(
     @Volatile
     var maxLengthDifference: Int? = null
 
+    /** Optional lazy diagnostic sink; only invoked when debug suggestion logging is enabled. */
+    @Volatile
+    var traceSink: ((() -> String) -> Unit)? = null
+
     private fun withinLengthLimit(candidate: String, composing: String, maxDiff: Int): Boolean {
         val candLen = candidate.codePointCount(0, candidate.length)
         val compLen = composing.codePointCount(0, composing.length)
@@ -3555,7 +3559,26 @@ class SuggestionEngine(
             maxEdits = maxOf(FuzzyBeamSearch.defaultMaxEdits(lower.length), typoAllowance(lower.length)),
             touch = scoring, habits = editHabitsField, keys = keys,
         )
-        val ranked = rebalanceSingleEdits(lower, mergeToneStyles(lower, dampMismatchedLanguages(walked)))
+        val preRebalance = mergeToneStyles(lower, dampMismatchedLanguages(walked))
+        val ranked = rebalanceSingleEdits(lower, preRebalance)
+        if (lower.length >= 2) {
+            traceSink?.invoke {
+                val raw = preRebalance.take(8).joinToString(", ") { c ->
+                    "${c.word}:${"%.2f".format(c.score)}(e=${c.edits},s=${c.slips},ec=${"%.2f".format(c.editCost)},c=${c.completedChars})"
+                }
+                val reb = ranked.take(8).joinToString(", ") { c ->
+                    "${c.word}:${"%.2f".format(c.score)}(ec=${"%.2f".format(c.editCost)})"
+                }
+                val lastCh = lower.last()
+                val nbrs = proximity.neighborsOf(lastCh)
+                val modelInfo = touchModelField?.let { m ->
+                    val pt = touch?.lastOrNull()
+                    val ctr = m.center(lastCh)
+                    "sigma=${"%.2f".format(m.sigmaValue)} tap=${pt?.let { "(${"%.2f".format(it.x)},${"%.2f".format(it.y)})" }} ctr=${ctr?.let { "(${"%.2f".format(it.x)},${"%.2f".format(it.y)})" }}"
+                } ?: "noModel"
+                "walk($lower) nbr($lastCh)=$nbrs $modelInfo | raw=[$raw] | reb=[$reb]"
+            }
+        }
         rankedWalk = RankedWalk(lower, gen, lexGen, k, touch?.let(::ArrayList), keys, ranked)
         return ranked
     }
@@ -5555,6 +5578,13 @@ class SuggestionEngine(
             // A capital typed in the word itself is the word's case; with
             // none, the word before says which of the user's spellings it is.
             .let { if (composing == lower) spelledInContext(it, previousWord, limit) else it }
+        if (lower.length >= 2) {
+            traceSink?.invoke {
+                val topMerged = sorted.take(8).joinToString(", ") { (w, s) -> "$w:${"%.2f".format(s)}" }
+                val rerankStr = reordered?.take(6)?.joinToString(", ") ?: "none"
+                "suggest($composing) prev=$previousWord known=$known maxLen=$maxLengthDifference lm=${contextModel != null}(${"%.2f".format(lmStrength)}) | merged=[$topMerged] | rerank=[$rerankStr] | out=${latin.take(6)}"
+            }
+        }
         if (ambiguous) return latin
         return withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots)
     }
@@ -8369,6 +8399,11 @@ class SuggestionEngine(
             decision
         }
         val fixed = bounded.apply ?: return bounded
+        if (word.length >= 2) {
+            traceSink?.invoke {
+                "autocorrect($word) prev=$previousWord maxLen=$maxLengthDifference -> apply=${bounded.apply} offer=${bounded.offer} rawApply=${decision.apply}"
+            }
+        }
         // Single letters are never autocorrected to a different word; only
         // case-only repairs of the same letter (e.g. "i" -> "I") may apply.
         if (isSingleChar(word) && !fixed.equals(word, ignoreCase = true)) {

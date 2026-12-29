@@ -7632,6 +7632,7 @@ open class WMKeyboardService : InputMethodService() {
                 stripSplits = _uiState.value.settings.suggestionStrip.stripSplits
                 knownWordFirst = _uiState.value.settings.suggestionStrip.knownWordFirst
                 maxLengthDifference = _uiState.value.settings.suggestionStrip.similarLength.maxDelta
+                traceSink = { build -> if (DebugLog.logSuggestions) DebugLog.i("suggest", build()) }
                 toneFormsFirst = _uiState.value.settings.vietnamese.formsFirst
                 oldToneStyle = _uiState.value.settings.vietnamese.oldToneStyle
                 digitSlipCorrections = digitSlipsOn(_uiState.value.settings)

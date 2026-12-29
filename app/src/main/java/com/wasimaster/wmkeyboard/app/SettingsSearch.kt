@@ -3630,6 +3630,7 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         debug(R.string.shell_debug_log_share_title, R.string.shell_debug_log_share_subtitle),
         debug(R.string.shell_debug_log_copy_title, R.string.shell_debug_log_copy_subtitle),
         debug(R.string.shell_debug_log_system_title, R.string.shell_debug_log_system_subtitle),
+        debug(R.string.shell_debug_log_suggestions_title, R.string.shell_debug_log_suggestions_subtitle),
         debug(R.string.shell_debug_log_crash_test_title, R.string.shell_debug_log_crash_test_subtitle),
         about(R.string.about_dictionaries_title, R.string.about_dictionaries_subtitle),
         // Only a build with an update source behind it has an Updates group to

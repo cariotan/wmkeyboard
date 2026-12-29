@@ -1164,6 +1164,7 @@ internal object SettingsRowIcons {
 
         // ---- Diagnostics ----
         put(R.string.shell_debug_log_system_title) { Icons.Outlined.Terminal }
+        put(R.string.shell_debug_log_suggestions_title) { Icons.Outlined.BugReport }
         put(R.string.shell_debug_log_copy_title) { Icons.Outlined.ContentCopy }
         put(R.string.shell_debug_log_share_title) { Icons.Outlined.Share }
         put(R.string.shell_debug_log_crash_test_title) { Icons.Outlined.BugReport }

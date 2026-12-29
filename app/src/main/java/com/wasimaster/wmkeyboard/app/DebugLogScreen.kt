@@ -78,6 +78,7 @@ import java.util.Locale
 internal fun DebugLogScreen() {
     val context = LocalContext.current
     var showSystemLog by remember { mutableStateOf(false) }
+    var logSuggestions by remember { mutableStateOf(DebugLog.logSuggestions) }
     var query by remember { mutableStateOf("") }
     var minLevel by remember { mutableStateOf(LogLevel.DEBUG) }
     // Bumped to re-read the log after a clear, since neither store is a Flow.
@@ -138,6 +139,17 @@ internal fun DebugLogScreen() {
                 showSystemLog,
                 info = stringResource(R.string.shell_debug_log_system_info),
             ) { showSystemLog = it }
+        }
+        item {
+            ToggleSetting(
+                R.string.shell_debug_log_suggestions_title,
+                stringResource(R.string.shell_debug_log_suggestions_subtitle),
+                logSuggestions,
+                info = stringResource(R.string.shell_debug_log_suggestions_info),
+            ) {
+                logSuggestions = it
+                DebugLog.logSuggestions = it
+            }
         }
     }
 
