@@ -14235,6 +14235,7 @@ open class WMKeyboardService : InputMethodService() {
         keyboardVisible = false
         // A continuation asked for in the closing field has nowhere to go.
         clearAiSuggest()
+        clearWordAddUndo()
         // Nor does a keypad sum: the keys it was waiting on are gone.
         closeKeypadSum(refresh = false)
         // A speed test under way when the keyboard goes has nobody watching it.
@@ -71216,12 +71217,11 @@ open class WMKeyboardService : InputMethodService() {
         }
     }
 
-    private var wordAddUndoJob: Job? = null
-
     /**
      * When the user taps a suggestion strip word that no dictionary knows yet,
      * add it immediately the same way "Add {word}" from the hold menu does,
-     * and offer a brief undo chip on the strip so the add can be taken back.
+     * and offer an undo chip on the strip until the keyboard closes or another
+     * chip claims the strip.
      *
      * Like the hold menu's Add action, this is an explicit user tap rather than
      * passive background learning, so it is gated only on [KeyboardUiState.secureField]
@@ -71239,17 +71239,10 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun offerWordAddUndo(word: String) {
-        wordAddUndoJob?.cancel()
         _uiState.update { it.copy(undoChips = it.undoChips.copy(wordAddUndo = word)) }
-        wordAddUndoJob = serviceScope.launch {
-            delay(WORD_ADD_UNDO_CHIP_MS)
-            clearWordAddUndo()
-        }
     }
 
     private fun clearWordAddUndo() {
-        wordAddUndoJob?.cancel()
-        wordAddUndoJob = null
         if (_uiState.value.wordAddUndo != null) {
             _uiState.update { it.copy(undoChips = it.undoChips.copy(wordAddUndo = null)) }
         }
@@ -78569,9 +78562,6 @@ open class WMKeyboardService : InputMethodService() {
 
         /** How long "Undo rewrite" stays on the strip once the AI panel is closed (#1813). */
         private const val AI_UNDO_CHIP_MS = 10_000L
-
-        /** How long "Undo add" stays on the strip after tapping an unknown suggestion adds it. */
-        private const val WORD_ADD_UNDO_CHIP_MS = 8_000L
 
         /**
          * How much text behind the caret is read to tell an opening quote from

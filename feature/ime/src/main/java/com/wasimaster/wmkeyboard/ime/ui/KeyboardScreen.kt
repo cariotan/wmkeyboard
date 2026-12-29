@@ -6110,26 +6110,6 @@ private fun RowScope.StripOfferChips(
         )
         if (!shares) return true
     }
-    // An unknown word tapped on the strip was added to the personal dictionary;
-    // offer a quick undo chip alongside the next-word suggestions.
-    val wordAddUndo = state.wordAddUndo
-    if (wordAddUndo != null) {
-        val shares = suggestionsShowing || state.smart != null
-        OfferChip(
-            label = stringResource(R.string.ime_word_add_undo_chip, wordAddUndo),
-            icon = Icons.AutoMirrored.Outlined.Undo,
-            declineDescription = stringResource(R.string.ime_word_add_undo_dismiss_desc),
-            onAccept = { onStripOfferAction(StripOfferAction.UndoWordAdd) },
-            onDecline = { onStripOfferAction(StripOfferAction.DismissWordAddUndo) },
-            stretch = !shares && !chipsAtEnd,
-            modifier = if (shares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 220.dp).padding(horizontal = 4.dp)
-            } else {
-                Modifier.weight(1f).padding(horizontal = 4.dp)
-            },
-        )
-        if (!shares) return true
-    }
     // A task that has fallen due. Below a code, which expires, and above
     // everything else, which is still there after it is dealt with.
     val todoChip = state.todoDueChip
@@ -6336,6 +6316,36 @@ private fun RowScope.StripOfferChips(
             callbacks = stickerOffer,
             modifier = Modifier.padding(start = 4.dp),
         )
+    }
+    // An unknown word tapped on the strip was added to the personal dictionary.
+    // Lingers until the keyboard closes or another chip needs the chip area.
+    val wordAddUndo = state.wordAddUndo
+    if (wordAddUndo != null) {
+        val chipAreaBusy = otpSuggestion != null || deletion != null || state.aiRewriteUndo ||
+            snippetOffer != null || learnOffer != null || sandboxOffer != null ||
+            wordListOffer != null || packOffer != null || searchChip != null ||
+            zawgyiOffer != null || (stickerOfferNow != null && stickerStripShows(state)) ||
+            state.sendLinkOffer != null || state.smart != null ||
+            state.clipboardSuggestion != null || state.smartReplyChips.isNotEmpty()
+        if (chipAreaBusy) {
+            SideEffect { onStripOfferAction(StripOfferAction.DismissWordAddUndo) }
+        } else {
+            val shares = suggestionsShowing
+            OfferChip(
+                label = stringResource(R.string.ime_word_add_undo_chip, wordAddUndo),
+                icon = Icons.AutoMirrored.Outlined.Undo,
+                declineDescription = stringResource(R.string.ime_word_add_undo_dismiss_desc),
+                onAccept = { onStripOfferAction(StripOfferAction.UndoWordAdd) },
+                onDecline = { onStripOfferAction(StripOfferAction.DismissWordAddUndo) },
+                stretch = !shares && !chipsAtEnd,
+                modifier = if (shares || chipsAtEnd) {
+                    Modifier.besideWords(suggestionsShowing).widthIn(max = 220.dp).padding(horizontal = 4.dp)
+                } else {
+                    Modifier.weight(1f).padding(horizontal = 4.dp)
+                },
+            )
+            if (!shares) return true
+        }
     }
     return false
 }
