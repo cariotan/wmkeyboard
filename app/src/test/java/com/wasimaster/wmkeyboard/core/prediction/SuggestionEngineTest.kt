@@ -2326,6 +2326,42 @@ class SuggestionEngineTest {
         assertTrue("workstation" in nextWords)
     }
 
+    @Test fun maxLengthDifferenceIgnoresSymbolsInsideWords() {
+        val dictionary = Trie().apply {
+            insert("cant", 20)
+            insert("can't", 500)
+            insert("cannot", 400)
+            insert("tshirt", 10)
+            insert("t-shirt", 400)
+            insert("t-shirts", 350)
+            insert("mother-in-law", 300)
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
+        e.maxLengthDifference = 0
+
+        // "cant" (4 letters) matches "can't" (4 letters + apostrophe), not "cannot" (6 letters).
+        val cantSuggestions = e.suggest("cant", previousWord = null, limit = 10)
+        assertTrue("can't" in cantSuggestions)
+        assertFalse("cannot" in cantSuggestions)
+        assertEquals("can't", e.shouldAutocorrect("cant"))
+
+        // "tshirt" (6 letters) matches "t-shirt" (6 letters + hyphen), not "t-shirts" (7 letters + hyphen).
+        val tshirtSuggestions = e.suggest("tshirt", previousWord = null, limit = 10)
+        assertTrue("t-shirt" in tshirtSuggestions)
+        assertFalse("t-shirts" in tshirtSuggestions)
+
+        // With ±1, "t-shirts" (7 letters) is now within 1 of "tshirt" (6 letters).
+        e.maxLengthDifference = 1
+        val tshirtPlusMinus1 = e.suggest("tshirt", previousWord = null, limit = 10)
+        assertTrue("t-shirt" in tshirtPlusMinus1)
+        assertTrue("t-shirts" in tshirtPlusMinus1)
+
+        // Multiple internal symbols (two hyphens in "mother-in-law") are all ignored.
+        e.maxLengthDifference = 0
+        val compound = e.suggest("motherinlaw", previousWord = null, limit = 10)
+        assertTrue("mother-in-law" in compound)
+    }
+
     @Test fun adjacentKeySubstitutionBeatsNonDoubledDeletionForTheb() {
         val dictionary = Trie().apply {
             insert("the", 9771)

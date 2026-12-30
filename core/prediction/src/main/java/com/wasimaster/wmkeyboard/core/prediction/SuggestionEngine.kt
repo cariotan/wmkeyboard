@@ -1187,12 +1187,6 @@ class SuggestionEngine(
     @Volatile
     var traceSink: ((() -> String) -> Unit)? = null
 
-    private fun withinLengthLimit(candidate: String, composing: String, maxDiff: Int): Boolean {
-        val candLen = candidate.codePointCount(0, candidate.length)
-        val compLen = composing.codePointCount(0, composing.length)
-        return kotlin.math.abs(candLen - compLen) <= maxDiff
-    }
-
     private fun rebalanceSingleEdits(
         lower: String,
         ranked: List<FuzzyBeamSearch.ScoredCandidate>,
@@ -4118,6 +4112,51 @@ class SuggestionEngine(
     }
 
     companion object {
+        internal fun withinLengthLimit(candidate: String, composing: String, maxDiff: Int): Boolean {
+            val candLen = effectiveWordLength(candidate)
+            val compLen = effectiveWordLength(composing)
+            return kotlin.math.abs(candLen - compLen) <= maxDiff
+        }
+
+        /**
+         * Character count for [maxLengthDifference] comparisons, ignoring
+         * punctuation and symbols inside words (such as apostrophes in `can't`
+         * or hyphens in `t-shirt`) so contractions and hyphenated words match
+         * their plain-letter equivalents. Falls back to the full code-point
+         * count when a token contains only symbols or punctuation.
+         */
+        internal fun effectiveWordLength(word: String): Int {
+            var count = 0
+            var total = 0
+            var i = 0
+            while (i < word.length) {
+                val cp = word.codePointAt(i)
+                total++
+                if (!isIgnoredLengthSymbol(cp)) {
+                    count++
+                }
+                i += Character.charCount(cp)
+            }
+            return if (count > 0) count else total
+        }
+
+        private fun isIgnoredLengthSymbol(codePoint: Int): Boolean =
+            when (Character.getType(codePoint).toByte()) {
+                Character.DASH_PUNCTUATION,
+                Character.START_PUNCTUATION,
+                Character.END_PUNCTUATION,
+                Character.CONNECTOR_PUNCTUATION,
+                Character.OTHER_PUNCTUATION,
+                Character.INITIAL_QUOTE_PUNCTUATION,
+                Character.FINAL_QUOTE_PUNCTUATION,
+                Character.MATH_SYMBOL,
+                Character.CURRENCY_SYMBOL,
+                Character.MODIFIER_SYMBOL,
+                Character.OTHER_SYMBOL,
+                -> true
+                else -> false
+            }
+
         /** Digits a word typed at full speed may have slipped onto the number row for. */
         const val EAGER_DIGIT_SLIPS = 2
 

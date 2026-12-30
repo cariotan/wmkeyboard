@@ -475,7 +475,7 @@
     <string name="typing_known_word_first_info">Normally a longer completion or a word the context model prefers can rank ahead of a known word you have already typed in full. With this on, whenever the letters you typed spell a known word, that word is always placed first as the best suggestion, ahead of completions and variants. This setting is off by default.</string>
     <string name="typing_similar_length_title">Only suggest similar-length words</string>
     <string name="typing_similar_length_subtitle">Filter out suggestions that are much shorter or longer than what you have typed</string>
-    <string name="typing_similar_length_info">Normally the suggestion strip can offer much longer completions for a short prefix. Choose a limit here to keep only suggestions whose length is within that many characters of what you have typed so far. Next-word predictions before you start typing a word, and phonetic transliteration, are unaffected. Off by default.</string>
+    <string name="typing_similar_length_info">Normally the suggestion strip can offer much longer completions for a short prefix. Choose a limit here to keep only suggestions whose length is within that many characters of what you have typed so far. Symbols inside words (such as apostrophes in can’t or hyphens in t-shirt) do not count toward the length. Next-word predictions before you start typing a word, and phonetic transliteration, are unaffected. Off by default.</string>
     <string name="typing_similar_length_off">Off</string>
     <string name="typing_similar_length_off_desc">Suggest words of any length</string>
     <string name="typing_similar_length_exact">Same length</string>
