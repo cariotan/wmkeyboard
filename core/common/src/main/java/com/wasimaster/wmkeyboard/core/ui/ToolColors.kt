@@ -82,7 +82,7 @@ fun toolAccentColor(tool: ToolbarTool): Color = when (tool) {
     // Trophy gold: the screen it opens is levels and achievements.
     ToolbarTool.STATISTICS -> Color(0xFFFFA000)
     ToolbarTool.RESOURCES -> Color(0xFF5C6BC0)
-    ToolbarTool.EXPORT_BACKUP -> Color(0xFF26A69A)
+    ToolbarTool.EXPORT_BACKUP, ToolbarTool.EXPORT_AND_SHARE_BACKUP -> Color(0xFF26A69A)
     ToolbarTool.FIND_REPLACE -> Color(0xFF5C6BC0)
     // Sticky-note yellow.
     ToolbarTool.NOTES, ToolbarTool.QUICK_NOTE -> Color(0xFFFBC02D)
@@ -111,6 +111,7 @@ fun toolAccentColor(tool: ToolbarTool): Color = when (tool) {
     ToolbarTool.PERSISTENT -> Color(0xFF78909C)
     ToolbarTool.RESIZE -> Color(0xFF78909C)
     ToolbarTool.INCOGNITO -> Color(0xFF607D8B)
+    ToolbarTool.STRICT_MODE -> Color(0xFFEF6C00)
     ToolbarTool.SELECTION_ACTIONS -> Color(0xFF5E6BC0)
     ToolbarTool.PHONETIC_ENGLISH -> Color(0xFF26A69A)
     ToolbarTool.POWER_SAVING -> Color(0xFF66BB6A)

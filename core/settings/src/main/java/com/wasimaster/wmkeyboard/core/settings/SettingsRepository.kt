@@ -5137,6 +5137,12 @@ data class KeyboardSettings(
     /** Which glyph each customisable icon draws (see [IconSettings]). */
     val icons: IconSettings = IconSettings(),
     val incognito: Boolean = false,
+    /**
+     * Strict mode: a manually typed word cannot be committed by pressing Space;
+     * it must be picked from the suggestion strip or glided. Stands down in
+     * password, URL, email, and numeric fields.
+     */
+    val strictMode: Boolean = false,
     /** The pinned tools, plugins among them (see [ToolKey]), in the order the bar draws them. */
     val toolbarTools: List<ToolKey> = DefaultToolbarKeys,
     /** Toolbar enable/behaviour/layout switches (see [ToolbarBehavior]). */
@@ -9993,6 +9999,9 @@ enum class ClipHoldAction {
      * rest.
      */
     ASK_AI,
+
+    /** Save a text clip as a note in Notes, while the Notes tool is enabled. */
+    ADD_TO_NOTES,
     ;
 
     companion object {
@@ -15687,6 +15696,7 @@ class SettingsRepository(private val context: Context) {
         private val ICON_PACK_ID = stringPreferencesKey("icon_pack_id")
         private val ICON_OVERRIDES = stringPreferencesKey("icon_overrides")
         private val INCOGNITO = booleanPreferencesKey("incognito")
+        private val STRICT_MODE = booleanPreferencesKey("strict_mode")
         private val TOOLBAR_TOOLS = stringPreferencesKey("toolbar_tools")
         private val TOOLBAR_GREEDY = booleanPreferencesKey("toolbar_greedy")
         private val TOOLBAR_ENABLED = booleanPreferencesKey("toolbar_enabled")
@@ -17095,6 +17105,7 @@ class SettingsRepository(private val context: Context) {
             ),
             icons = readIcons(p, defaults),
             incognito = p[INCOGNITO] ?: defaults.incognito,
+            strictMode = p[STRICT_MODE] ?: defaults.strictMode,
             // Empty stored string is a valid state (everything in the toolbox),
             // distinct from never-set (defaults apply).
             toolbarTools = readToolbarTools(p, defaults),
@@ -31102,6 +31113,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setIncognito(value: Boolean) =
         editPrefs { it[INCOGNITO] = value }
+
+    suspend fun setStrictMode(value: Boolean) =
+        editPrefs { it[STRICT_MODE] = value }
 
     suspend fun setTranslateTargetLang(value: String) =
         editPrefs { it[TRANSLATE_TARGET_LANG] = value }

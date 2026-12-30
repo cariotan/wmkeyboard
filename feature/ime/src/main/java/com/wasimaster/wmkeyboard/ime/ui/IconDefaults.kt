@@ -2,6 +2,7 @@ package com.wasimaster.wmkeyboard.ime.ui
 
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Code
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FileUpload
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Share
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.LibraryAdd
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Memory
 import androidx.compose.material.icons.Icons
@@ -117,6 +118,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SelectAll
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SentimentSatisfied
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Settings
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SmartButton
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Verified
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Speed
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Star
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.NetworkCheck
@@ -190,6 +192,7 @@ object IconDefaults {
         ToolbarTool.WEATHER -> SymbolIcons.PartlyCloudyDay
         ToolbarTool.CALENDAR -> Icons.Outlined.CalendarMonth
         ToolbarTool.INCOGNITO -> Icons.Outlined.VisibilityOff
+        ToolbarTool.STRICT_MODE -> Icons.Outlined.Verified
         ToolbarTool.SELECTION_ACTIONS -> Icons.Outlined.SmartButton
         // The plain translate glyph, which Translate wears too. On an Indic
         // phonetic layout the keyboard draws SymbolIcons.TranslateIndic in its
@@ -234,6 +237,7 @@ object IconDefaults {
         ToolbarTool.STATISTICS -> Icons.Outlined.QueryStats
         ToolbarTool.RESOURCES -> Icons.Outlined.Memory
         ToolbarTool.EXPORT_BACKUP -> Icons.Outlined.FileUpload
+        ToolbarTool.EXPORT_AND_SHARE_BACKUP -> Icons.Outlined.Share
         ToolbarTool.FIND_REPLACE -> Icons.Outlined.FindReplace
         ToolbarTool.NOTES -> Icons.AutoMirrored.Outlined.StickyNote2
         ToolbarTool.TODO -> Icons.Outlined.Checklist

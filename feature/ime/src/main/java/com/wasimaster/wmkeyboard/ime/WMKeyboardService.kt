@@ -4427,9 +4427,13 @@ open class WMKeyboardService : InputMethodService() {
         set(value) {
             if (field != value) {
                 field = value
-                DeferredSpaceIndicator.active.value = value
+                syncDeferredSpaceIndicator()
             }
         }
+
+    private fun syncDeferredSpaceIndicator() {
+        DeferredSpaceIndicator.active.value = deferredWordSpace || captureMarkSpace?.owed == true
+    }
 
     /**
      * The space [deferredWordSpace] holds was owed by a punctuation mark rather
@@ -12154,6 +12158,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        clearStrictModeFeedback()
         trace(ImeTrace.START_INPUT_VIEW) { startInputView(info, restarting) }
         if (!restarting) revealCaretOnShow()
         // A new order for the pads' digits each time the keyboard opens (#1927).
@@ -14227,6 +14232,8 @@ open class WMKeyboardService : InputMethodService() {
     override fun onFinishInput() {
         super.onFinishInput()
         deferredWordSpace = false
+        captureMarkSpace = null
+        captureTypedWord = null
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
         // has let go of them; the computer's keyboard box goes with it.
@@ -16920,6 +16927,7 @@ open class WMKeyboardService : InputMethodService() {
             if (head.isNotEmpty() && !head.endsWith(",")) captureWrite(target, before, before.typed(", "))
             return true
         }
+        if (text != " ") clearStrictModeFeedback()
         // Only the very next backspace may take a correction back.
         captureCorrection = null
         // The space a mark left behind (#880), while the caret still sits
@@ -16941,8 +16949,15 @@ open class WMKeyboardService : InputMethodService() {
         // skips the composer here as in the app's field: the reading in
         // progress settles below and the letter follows it as typed.
         if (!typesKeyCaps(state) && capturesComposingKey(state.composer, target, text, run)) {
+            val startBefore = if (run == null && markSpace != null && markSpace.owed && !before.hasSelection &&
+                text.length == 1 && captureSpendsOwedSpace(state, markSpace, before.text.substring(0, before.at), text[0])
+            ) {
+                before.typed(" ")
+            } else {
+                before
+            }
             val keys = run?.keys.orEmpty()
-            rewriteCaptureComposition(state, target, before, run, keys + bufferedKey(state, text, keys))
+            rewriteCaptureComposition(state, target, startBefore, run, keys + bufferedKey(state, text, keys))
             captureSnippetAsComposed(target)
             return true
         }
@@ -16985,14 +17000,17 @@ open class WMKeyboardService : InputMethodService() {
         } else {
             fixed?.first ?: before
         }
-        // A space a mark held back (#679) goes in now that the next word
-        // starts, or a mark that stands between words follows a word: spaced
-        // in front, `you & `, the way the app's field spaces them.
-        if (snippet == null && run == null && fixed == null && target.prose && !base.hasSelection) {
+        // A space a mark, pick, or manual Space held back (#679, #1682) goes in
+        // now that the next word starts, or a mark that stands between words
+        // follows a word: spaced in front, `you & `, the way the app's field
+        // spaces them.
+        if (snippet == null && run == null && fixed == null && !base.hasSelection) {
             val head = base.text.substring(0, base.at)
-            val c = insert.singleOrNull()
-            val spendsOwed = markSpace != null && markSpace.owed && c != null && captureSpendsOwedSpace(state, markSpace, head, c)
-            val bothSides = c != null && !spendsOwed && state.settings.autoText.spaceAfterPunctuation && !unspacedKey &&
+            val c = insert.firstOrNull()
+            val spendsOwed = markSpace != null && markSpace.owed && c != null &&
+                (target.prose || target.takesWords) && captureSpendsOwedSpace(state, markSpace, head, c)
+            val bothSides = target.prose && insert.length == 1 && c != null && !spendsOwed &&
+                state.settings.autoText.spaceAfterPunctuation && !unspacedKey &&
                 spaceBeforeSpacedMark(head, c, state.settings.autoText.spaceAfterPunctuationMarks)
             if (spendsOwed || bothSides) base = base.typed(" ")
         }
@@ -17001,34 +17019,43 @@ open class WMKeyboardService : InputMethodService() {
         // A sentence typed into a tool's field spaces after its marks the way
         // the app's field does (#880), stepping over a space already there.
         val spacing = if (target.prose && insert.length == 1 && !after.hasSelection) {
-            captureSpacesAfterMark(state, after, insert[0])
+            captureSpacesAfterMark(state, target, after, insert[0])
         } else {
             CaptureSpacing.NONE
         }
         val spaced = spacing == CaptureSpacing.NOW
         if (spaced) after = if (after.text.startsWith(" ", after.at)) after.caretAt(after.at + 1) else after.typed(" ")
         if (!captureWrite(target, before, after)) return true
-        if (spacing == CaptureSpacing.AFTER_NUMBER || spacing == CaptureSpacing.INSIDE_PAIR) {
-            val written = _uiState.value.captureCaretText()
-            val key = _uiState.value.captureKey()
-            if (written != null && key != null) {
+        val writtenNow = _uiState.value.captureCaretText()
+        val keyNow = _uiState.value.captureKey()
+        captureTypedWord = if (snippet == null && !spaced && spacing == CaptureSpacing.NONE &&
+            writtenNow != null && keyNow != null && insert.length == 1 && WordContext.isWordChar(insert[0])
+        ) {
+            CaptureTypedWord(keyNow, writtenNow.text, writtenNow.at)
+        } else {
+            null
+        }
+        if (spacing == CaptureSpacing.AFTER_NUMBER || spacing == CaptureSpacing.INSIDE_PAIR ||
+            spacing == CaptureSpacing.DEFERRED_MARK
+        ) {
+            if (writtenNow != null && keyNow != null) {
                 captureMarkSpace = CaptureMarkSpace(
-                    key, written.text, written.at, owed = true, afterNumber = spacing == CaptureSpacing.AFTER_NUMBER,
+                    keyNow,
+                    writtenNow.text,
+                    writtenNow.at,
+                    owed = true,
+                    afterNumber = spacing == CaptureSpacing.AFTER_NUMBER,
                 )
             }
         }
         if (snippet != null) armCaptureSnippetUndo(before.at - snippet.consumed.length, snippet, after)
         if (fixed != null) {
-            val written = _uiState.value.captureCaretText()
-            val key = _uiState.value.captureKey()
-            if (written != null && key != null && written.text == after.text) {
-                captureCorrection = fixed.second.copy(key = key, text = written.text, at = written.at)
+            if (writtenNow != null && keyNow != null && writtenNow.text == after.text) {
+                captureCorrection = fixed.second.copy(key = keyNow, text = writtenNow.text, at = writtenNow.at)
             }
         }
         if (spaced) {
-            val written = _uiState.value.captureCaretText()
-            val key = _uiState.value.captureKey()
-            if (written != null && key != null) captureMarkSpace = CaptureMarkSpace(key, written.text, written.at)
+            if (writtenNow != null && keyNow != null) captureMarkSpace = CaptureMarkSpace(keyNow, writtenNow.text, writtenNow.at)
         }
         return true
     }
@@ -17106,7 +17133,30 @@ open class WMKeyboardService : InputMethodService() {
         val afterWord: Boolean = false,
         val owed: Boolean = false,
         val afterNumber: Boolean = false,
+        val fromKey: Boolean = false,
     )
+
+    /** A manually typed word at the caret of a capture field, for Strict Mode. */
+    private data class CaptureTypedWord(val key: String, val text: String, val at: Int)
+
+    private var captureTypedWord: CaptureTypedWord? = null
+
+    /** Whether [target] honours "Wait for the next key before a space" (#1682). */
+    private fun captureSpaceWaits(state: KeyboardUiState, target: CaptureTarget): Boolean =
+        state.settings.suggestionStrip.spaceWaitsForNextKey &&
+            target.takesWords &&
+            target != CaptureTarget.WORD_SPELL &&
+            target != CaptureTarget.LEARN_EDIT &&
+            target != CaptureTarget.KDE_REMOTE
+
+    /** Whether the caret in a capture field currently sits at the end of a manually typed word. */
+    private fun captureHasTypedWord(state: KeyboardUiState, before: CaretText?): Boolean {
+        if (before == null || before.hasSelection) return false
+        val typed = captureTypedWord ?: return false
+        if (typed.key != state.captureKey() || typed.text != before.text || typed.at != before.at) return false
+        val word = before.wordAtCaret(state.settings.suggestionSources.compoundParts)
+        return word.typed.isNotEmpty() && word.end == before.at
+    }
 
     /**
      * Whether [mark], typed straight after the space [space] left behind the
@@ -17135,7 +17185,8 @@ open class WMKeyboardService : InputMethodService() {
      * number on.
      */
     private fun captureSpendsOwedSpace(state: KeyboardUiState, space: CaptureMarkSpace, head: String, c: Char): Boolean {
-        if (unspacedKey || !state.settings.autoText.spaceAfterPunctuation) return false
+        if (unspacedKey) return false
+        if (!space.fromKey && !space.afterWord && !state.settings.autoText.spaceAfterPunctuation) return false
         if (head.lastOrNull()?.isWhitespace() != false) return false
         if (c.isLetter()) return true
         if (space.afterNumber) return false
@@ -17146,7 +17197,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /** What [captureSpacesAfterMark] decided for the space after a mark. */
-    private enum class CaptureSpacing { NONE, NOW, AFTER_NUMBER, INSIDE_PAIR }
+    private enum class CaptureSpacing { NONE, NOW, AFTER_NUMBER, INSIDE_PAIR, DEFERRED_MARK }
 
     /**
      * A typing rule in a keyboard-owned field (#1493): the same edit
@@ -17339,6 +17390,10 @@ open class WMKeyboardService : InputMethodService() {
     private var typingMultitapStep = false
 
     private var captureMarkSpace: CaptureMarkSpace? = null
+        set(value) {
+            field = value
+            syncDeferredSpaceIndicator()
+        }
 
     /**
      * Whether [mark], just typed to give [after], is followed by a space in a
@@ -17346,19 +17401,31 @@ open class WMKeyboardService : InputMethodService() {
      * field's own text rather than an editor's. No number or address dot, and
      * a closing bracket only where it ends what it closes.
      */
-    private fun captureSpacesAfterMark(state: KeyboardUiState, after: CaretText, mark: Char): CaptureSpacing {
+    private fun captureSpacesAfterMark(
+        state: KeyboardUiState,
+        target: CaptureTarget,
+        after: CaretText,
+        mark: Char,
+    ): CaptureSpacing {
         if (!state.settings.autoText.spaceAfterPunctuation || state.composer.isConversion || unspacedKey) return CaptureSpacing.NONE
         val head = after.text.substring(0, (after.at - 1).coerceAtLeast(0))
+        val tail = after.text.substring(after.at)
+        val deferNow = captureSpaceWaits(state, target) && !hasCharacterAfterCaret(tail)
         return when (mark) {
             in state.settings.autoText.spaceAfterPunctuationMarks -> when {
                 markContinuesAddress(head, mark) -> CaptureSpacing.NONE
                 // "Chapter 5, then" or "5,000": the next key says (#679).
                 markContinuesNumber(head) -> if (endsInBareNumber(head)) CaptureSpacing.AFTER_NUMBER else CaptureSpacing.NONE
                 // `(;⌶)`: the pair stays closed until words follow (#679).
-                closesUpAhead(after.text.substring(after.at)) -> CaptureSpacing.INSIDE_PAIR
+                closesUpAhead(tail) -> CaptureSpacing.INSIDE_PAIR
+                deferNow -> CaptureSpacing.DEFERRED_MARK
                 else -> CaptureSpacing.NOW
             }
-            SPACED_CLOSER -> if (closerTakesSpace(after.text.substring(after.at))) CaptureSpacing.NOW else CaptureSpacing.NONE
+            SPACED_CLOSER -> if (closerTakesSpace(tail)) {
+                if (deferNow) CaptureSpacing.DEFERRED_MARK else CaptureSpacing.NOW
+            } else {
+                CaptureSpacing.NONE
+            }
             else -> CaptureSpacing.NONE
         }
     }
@@ -17390,6 +17457,15 @@ open class WMKeyboardService : InputMethodService() {
             else -> Unit
         }
         val before = state.captureCaretText() ?: return false
+        clearStrictModeFeedback()
+        val liveSpace = captureMarkSpace?.takeIf {
+            it.key == state.captureKey() && it.text == before.text && it.at == before.at && !before.hasSelection
+        }
+        captureMarkSpace = null
+        if (liveSpace != null && liveSpace.owed && liveSpace.fromKey) {
+            refreshShiftForContext(caretMoved = true)
+            return true
+        }
         captureSequenceUndo?.let { pending ->
             captureSequenceUndo = null
             if (pending.key == state.captureKey() && pending.text == before.text && pending.at == before.at && !before.hasSelection) {
@@ -17434,6 +17510,16 @@ open class WMKeyboardService : InputMethodService() {
         }
         val length = charDeleteLength(before.text.substring(0, before.at))
         captureWrite(target, before, before.deletedBackward(length))
+        val afterDel = _uiState.value.captureCaretText()
+        val keyDel = _uiState.value.captureKey()
+        captureTypedWord = if (afterDel != null && keyDel != null && !afterDel.hasSelection &&
+            afterDel.wordAtCaret(state.settings.suggestionSources.compoundParts).let { it.typed.isNotEmpty() && it.end == afterDel.at }
+        ) {
+            CaptureTypedWord(keyDel, afterDel.text, afterDel.at)
+        } else {
+            null
+        }
+        refreshShiftForContext(caretMoved = true)
         return true
     }
 
@@ -17699,7 +17785,8 @@ open class WMKeyboardService : InputMethodService() {
      * behind the panel. That is the class of bug one ladder exists to end.
      */
     private fun captureSpace(): Boolean {
-        val target = _uiState.value.captureTarget() ?: return false
+        val state = _uiState.value
+        val target = state.captureTarget() ?: return false
         when (target) {
             CaptureTarget.TYPING_TEST -> typingTestSpace()
             // A spelling can be two words, and a space is a way to take a
@@ -17712,7 +17799,46 @@ open class WMKeyboardService : InputMethodService() {
             // Everything else takes it at the caret — including the
             // calculator, whose `mod ` operator is spelled with one, and the
             // dictionary, where "give up" is a legitimate lookup.
-            else -> captureTyped(" ")
+            else -> {
+                val before = state.captureCaretText()
+                if (strictModeBlocksSpace(state, composingIsTyped = captureHasTypedWord(state, before))) {
+                    triggerStrictModeBlocked()
+                    return true
+                }
+                clearStrictModeFeedback()
+                captureTypedWord = null
+                if (before != null && !before.hasSelection && captureSpaceWaits(state, target)) {
+                    val key = state.captureKey()
+                    val alreadyDeferred = captureMarkSpace?.let {
+                        it.owed && it.key == key && it.text == before.text && it.at == before.at
+                    } == true
+                    val head = before.text.substring(0, before.at)
+                    val tail = before.text.substring(before.at)
+                    val hasTextBehind = head.lastOrNull()?.let { !it.isWhitespace() } == true
+                    val hasCharAfter = hasCharacterAfterCaret(tail)
+                    if (key != null && shouldDeferManualSpace(
+                            spaceWaitsHere = true,
+                            space = " ",
+                            alreadyDeferred = alreadyDeferred,
+                            hasTextBehind = hasTextBehind,
+                            hasCharAfter = hasCharAfter,
+                        )
+                    ) {
+                        captureMarkSpace = CaptureMarkSpace(
+                            key = key,
+                            text = before.text,
+                            at = before.at,
+                            afterWord = true,
+                            owed = true,
+                            fromKey = true,
+                        )
+                        maybeAutoCapitalize()
+                        return true
+                    }
+                }
+                captureTyped(" ")
+                maybeAutoCapitalize()
+            }
         }
         return true
     }
@@ -17739,7 +17865,11 @@ open class WMKeyboardService : InputMethodService() {
         // left in the box is what the action below reads.
         if (!captureSnippetBeforeEnter()) return true
         val state = _uiState.value
-        when (state.captureTarget() ?: return false) {
+        val target = state.captureTarget() ?: return false
+        captureMarkSpace = null
+        captureTypedWord = null
+        clearStrictModeFeedback()
+        when (target) {
             // Enter is not part of a run, and letting it through would put a
             // newline in the field behind the panel.
             CaptureTarget.TYPING_TEST -> Unit
@@ -17885,6 +18015,7 @@ open class WMKeyboardService : InputMethodService() {
             CaptureTarget.REPEAT_TEXT -> captureTyped("\n")
             CaptureTarget.REPEAT_SEPARATOR -> onTextRepeat(TextRepeatAction.Focus(null))
         }
+        refreshShiftForContext(caretMoved = true)
         return true
     }
 
@@ -18274,6 +18405,9 @@ open class WMKeyboardService : InputMethodService() {
     private fun captureCaretTo(caret: CaretText) {
         val state = _uiState.value
         val key = state.captureKey() ?: return
+        captureMarkSpace = null
+        captureTypedWord = null
+        clearStrictModeFeedback()
         // A format waiting for the next letters (#1586) is for where the caret was.
         val waiting = state.notes.editing?.takeIf { key == CaptureTarget.NOTE_BODY.name && it.pendingMarks.isNotEmpty() }
         _uiState.update {
@@ -18283,6 +18417,7 @@ open class WMKeyboardService : InputMethodService() {
             )
         }
         if (state.captureTarget() in BrowserPageTargets) browserTool.onPageEdit(state.captureCaretText() ?: caret, caret)
+        refreshShiftForContext(caretMoved = true)
     }
 
     /**
@@ -18942,6 +19077,8 @@ open class WMKeyboardService : InputMethodService() {
             return
         }
         vibrate()
+        clearStrictModeFeedback()
+        captureTypedWord = null
         if (target == CaptureTarget.WORD_SPELL) {
             // The card is choosing one spelling, so a pick is the whole draft
             // and no space follows it.
@@ -18950,6 +19087,9 @@ open class WMKeyboardService : InputMethodService() {
         }
         if (captureSnippetChipPick(target, word)) return
         val before = state.captureCaretText() ?: return
+        val liveOwed = captureMarkSpace?.takeIf {
+            it.owed && it.key == state.captureKey() && it.text == before.text && it.at == before.at && !before.hasSelection
+        }
         // A conversion pick commits the reading it covers and leaves the tail
         // composing, rather than replacing the "word" at the caret (#527).
         val run = if (state.composer.isConversion && composesInCapture(state.composer)) {
@@ -18958,7 +19098,9 @@ open class WMKeyboardService : InputMethodService() {
             null
         }
         if (run != null && captureConversionPick(state, target, before, run, word)) {
+            captureMarkSpace = null
             consumeShift()
+            maybeAutoCapitalize()
             return
         }
         // In the case its chip shows (#679). The strip in a box follows the
@@ -18972,26 +19114,46 @@ open class WMKeyboardService : InputMethodService() {
         } else {
             null
         }
+        val parts = state.settings.suggestionSources.compoundParts
+        val wordSpan = before.wordAtCaret(parts)
+        val afterText = if (phoneticRun != null) before.text.substring(before.at) else before.text.substring(wordSpan.end)
+        val deferPickSpace = shouldDeferPickSpace(captureSpaceWaits(state, target), afterText)
+        val base = if (liveOwed != null && phoneticRun == null && wordSpan.typed.isEmpty() &&
+            before.text.substring(0, before.at).lastOrNull()?.isWhitespace() == false
+        ) {
+            before.typed(" ")
+        } else {
+            before
+        }
         val placed = if (phoneticRun != null) {
             val head = before.text.substring(0, phoneticRun.start) + cased
-            CaretText(head + before.text.substring(before.at), head.length).typed(" ")
+            val end = CaretText(head + before.text.substring(before.at), head.length)
+            if (deferPickSpace) end else end.typed(" ")
         } else {
-            before.replacedWordAtCaret(cased, spaceAfter = true, hyphenParts = state.settings.suggestionSources.compoundParts)
+            base.replacedWordAtCaret(cased, spaceAfter = !deferPickSpace, hyphenParts = parts)
         }
         // Whether the pick put a space of its own after the word, rather than
         // stepping over one already there: only that one is the keyboard's to
         // take back for a comma typed next (#679).
-        val addedSpace = phoneticRun != null || placed.text.length >
-            before.replacedWordAtCaret(cased, spaceAfter = false, hyphenParts = state.settings.suggestionSources.compoundParts).text.length
+        val addedSpace = !deferPickSpace && (phoneticRun != null || placed.text.length >
+            base.replacedWordAtCaret(cased, spaceAfter = false, hyphenParts = parts).text.length)
         captureMarkSpace = null
-        if (captureWrite(target, before, placed) && addedSpace) {
+        if (captureWrite(target, before, placed)) {
+            maybeAddUnknownPickedWord(cased, state)
             val written = _uiState.value.captureCaretText()
             val key = _uiState.value.captureKey()
-            if (written != null && key != null && written.text.getOrNull(written.at - 1) == ' ') {
-                captureMarkSpace = CaptureMarkSpace(key, written.text, written.at, afterWord = true)
+            if (deferPickSpace) {
+                if (written != null && key != null) {
+                    captureMarkSpace = CaptureMarkSpace(key, written.text, written.at, afterWord = true, owed = true)
+                }
+            } else if (addedSpace) {
+                if (written != null && key != null && written.text.getOrNull(written.at - 1) == ' ') {
+                    captureMarkSpace = CaptureMarkSpace(key, written.text, written.at, afterWord = true)
+                }
             }
         }
         consumeShift()
+        maybeAutoCapitalize()
     }
 
     /**
@@ -19052,7 +19214,11 @@ open class WMKeyboardService : InputMethodService() {
                 // replace the word at the caret the way a pick does (#300).
                 if (!captureWrite(target, before, before.glided(word))) break
             }
+            captureMarkSpace = null
+            captureTypedWord = null
+            clearStrictModeFeedback()
             consumeShift()
+            maybeAutoCapitalize()
         }
     }
 
@@ -19223,6 +19389,7 @@ open class WMKeyboardService : InputMethodService() {
         // keyboard. [captureTyped] is the single ladder that decides which.
         if (captureTyped(text)) {
             consumeShift()
+            maybeAutoCapitalize()
             return
         }
 
@@ -25340,6 +25507,13 @@ open class WMKeyboardService : InputMethodService() {
             return
         }
 
+        // Strict Mode: a manually typed word cannot be committed with Space;
+        // it must be picked from the suggestion strip or glided.
+        if (strictModeBlocksSpace(state, composingIsTyped())) {
+            triggerStrictModeBlocked()
+            return
+        }
+
         // The word and the space that ends it are one edit as far as the app is
         // concerned: batching them means one selection update instead of two,
         // which is what keeps the backspace-to-revert window armed (see
@@ -30000,9 +30174,10 @@ open class WMKeyboardService : InputMethodService() {
     /**
      * One-tap Backup → Export to a file: saves straight into the Downloads
      * folder without opening a file picker, using the user's current export
-     * sections, secrets toggle and passphrase sealing.
+     * sections, secrets toggle and passphrase sealing. When [share] is true,
+     * also opens Android's share sheet once the file is saved.
      */
-    private fun onExportBackupTool() {
+    private fun onExportBackupTool(share: Boolean = false) {
         vibrate()
         val locked = appLockSettings?.let { it.enabled && "action_export_settings" in it.lockedTargets } == true
         if (locked) {
@@ -30017,6 +30192,7 @@ open class WMKeyboardService : InputMethodService() {
         val app = applicationContext
         val title = getString(R.string.ime_export_backup_running)
         val failure = getString(R.string.ime_export_backup_failed)
+        val shareTitle = getString(R.string.ime_export_backup_share_title)
         val started = BackgroundTasks.start(
             context = app,
             key = BackupDownloadsExport.TASK_KEY,
@@ -30028,6 +30204,26 @@ open class WMKeyboardService : InputMethodService() {
                     repository = settingsRepository,
                     auto = auto,
                 )
+                val chooser = if (share && result is BackupDownloadsExport.Result.Done) {
+                    result.uri?.let { uri ->
+                        BackupDownloadsExport.shareIntent(
+                            uri = uri,
+                            fileName = result.fileName,
+                            mimeType = result.mimeType,
+                            chooserTitle = shareTitle,
+                        )
+                    }
+                } else {
+                    null
+                }
+                val sharePending = chooser?.let {
+                    android.app.PendingIntent.getActivity(
+                        app,
+                        0,
+                        it,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+                    )
+                }
                 val outcome = when (result) {
                     is BackupDownloadsExport.Result.Done -> {
                         val msg = if (result.encrypted) {
@@ -30035,7 +30231,7 @@ open class WMKeyboardService : InputMethodService() {
                         } else {
                             app.getString(R.string.ime_export_backup_done, result.fileName)
                         }
-                        BackgroundTasks.Outcome(msg, ok = true)
+                        BackgroundTasks.Outcome(msg, ok = true, contentIntent = sharePending)
                     }
                     BackupDownloadsExport.Result.NothingSelected ->
                         BackgroundTasks.Outcome(
@@ -30045,7 +30241,12 @@ open class WMKeyboardService : InputMethodService() {
                     is BackupDownloadsExport.Result.Failed ->
                         BackgroundTasks.Outcome(failure, ok = false)
                 }
-                withContext(Dispatchers.Main) { toast(outcome.message) }
+                withContext(Dispatchers.Main) {
+                    toast(outcome.message)
+                    if (chooser != null && runCatching { startActivity(chooser) }.isFailure) {
+                        toast(R.string.ime_export_backup_share_no_app)
+                    }
+                }
                 outcome
             },
         )
@@ -38499,6 +38700,7 @@ open class WMKeyboardService : InputMethodService() {
 
     /** Takes the change off the spacebar and forgets its decision: that one has been withdrawn. */
     private fun dropSpacebarCorrection() {
+        clearStrictModeFeedback()
         landedResolution = null
         publishedHead = null
         if (shownCorrection == null) return
@@ -40109,6 +40311,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun handleSuggestionTapped(suggestion: String) {
+        clearStrictModeFeedback()
         noSpaceEndToArm()
         replacedGlideShape = null
         stopVoiceForManualInput()
@@ -46135,6 +46338,7 @@ open class WMKeyboardService : InputMethodService() {
             ToolbarTool.WEATHER -> onPanelChange(PanelMode.WEATHER)
             ToolbarTool.CALENDAR -> onPanelChange(PanelMode.CALENDAR)
             ToolbarTool.INCOGNITO -> onIncognitoToggle()
+            ToolbarTool.STRICT_MODE -> onStrictModeToggle()
             ToolbarTool.POWER_SAVING -> onPowerSavingToggle()
             ToolbarTool.THEMES -> onPanelChange(PanelMode.THEMES)
             ToolbarTool.AUTOCORRECT -> onAutocorrectToggle()
@@ -46182,7 +46386,8 @@ open class WMKeyboardService : InputMethodService() {
             ToolbarTool.STATISTICS -> openRoute(STATISTICS_ROUTE)
             // The Resources screen, one tap from the keys (#1380).
             ToolbarTool.RESOURCES -> openRoute(RESOURCES_ROUTE)
-            ToolbarTool.EXPORT_BACKUP -> onExportBackupTool()
+            ToolbarTool.EXPORT_BACKUP -> onExportBackupTool(share = false)
+            ToolbarTool.EXPORT_AND_SHARE_BACKUP -> onExportBackupTool(share = true)
             ToolbarTool.LEARN_FROM_TEXT -> onPanelChange(PanelMode.LEARN_FROM_TEXT)
             ToolbarTool.FIND_REPLACE -> openFindReplaceTool()
             ToolbarTool.NOTES -> onPanelChange(PanelMode.NOTES)
@@ -52212,6 +52417,52 @@ open class WMKeyboardService : InputMethodService() {
         serviceScope.launch { settingsRepository.setIncognito(next) }
     }
 
+    /** Strict Mode tool: require words to come from suggestion strip taps or glide typing. */
+    fun onStrictModeToggle() {
+        vibrate()
+        val next = !_uiState.value.settings.strictMode
+        if (!next) clearStrictModeFeedback()
+        Toast.makeText(
+            this,
+            if (next) {
+                getString(R.string.ime_service_strict_mode_on_toast)
+            } else {
+                getString(R.string.ime_service_strict_mode_off_toast)
+            },
+            Toast.LENGTH_SHORT,
+        ).show()
+        serviceScope.launch { settingsRepository.setStrictMode(next) }
+    }
+
+    private val clearStrictModeHint = Runnable { StrictModeFeedback.clear() }
+
+    private fun triggerStrictModeBlocked() {
+        vibrateReject()
+        StrictModeFeedback.trigger()
+        feedbackHandler.removeCallbacks(clearStrictModeHint)
+        feedbackHandler.postDelayed(clearStrictModeHint, StrictModeFeedback.HINT_DURATION_MS)
+    }
+
+    private fun clearStrictModeFeedback() {
+        feedbackHandler.removeCallbacks(clearStrictModeHint)
+        StrictModeFeedback.clear()
+    }
+
+    private fun vibrateReject() {
+        val settings = _uiState.value.settings
+        if (!settings.haptics.enabled) return
+        if (settings.feedback.hapticsRespectDnd && dndActive) return
+        val view = inputRootView ?: return
+        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.HapticFeedbackConstants.REJECT
+        } else {
+            android.view.HapticFeedbackConstants.LONG_PRESS
+        }
+        feedbackPlayer.post {
+            runCatching { view.performHapticFeedback(constant) }
+        }
+    }
+
     /**
      * The toolbar's incognito badge tapped (#665). The badge also shows when
      * the field asked for it, which some apps do outside any private tab, and
@@ -53916,6 +54167,7 @@ open class WMKeyboardService : InputMethodService() {
             onClipWrite = ::onClipWriteDone,
             onSnippet = ::onCaptureSnippet,
             onTool = ::onCaptureTool,
+            onStripOfferAction = ::onStripOfferAction,
         )
     }
 
@@ -65238,6 +65490,10 @@ open class WMKeyboardService : InputMethodService() {
                 it.copy(panelFocus = null, captureCaret = CaptureCaret(CaptureTarget.NOTE_BODY.name, note.body.length, note.body))
             }
         }
+        captureMarkSpace = null
+        captureTypedWord = null
+        clearStrictModeFeedback()
+        refreshShiftForContext(caretMoved = true)
     }
 
     /**
@@ -65282,6 +65538,9 @@ open class WMKeyboardService : InputMethodService() {
     /** A tap on the title or the body: that field takes the keys, the caret where the finger landed. */
     fun onNoteEditFocus(field: NoteEditField, caret: Int?) {
         val edit = _uiState.value.notes.editing ?: return
+        captureMarkSpace = null
+        captureTypedWord = null
+        clearStrictModeFeedback()
         if (edit.focused == NoteEditField.TAG && field != NoteEditField.TAG) onNoteTagCommit()
         _uiState.update { state ->
             val current = state.notes.editing ?: return@update state
@@ -65301,11 +65560,15 @@ open class WMKeyboardService : InputMethodService() {
                 captureCaret = CaptureCaret(target.name, (caret ?: text.length).coerceIn(0, text.length), text),
             )
         }
+        refreshShiftForContext(caretMoved = true)
     }
 
     /** Done: the draft is kept and the editor closes onto the note. */
     fun onNoteEditDone() {
         if (_uiState.value.notes.editing == null) return
+        captureMarkSpace = null
+        captureTypedWord = null
+        clearStrictModeFeedback()
         vibrate()
         if (_uiState.value.notes.editing?.focused == NoteEditField.TAG) onNoteTagCommit()
         val edit = _uiState.value.notes.editing
@@ -77781,6 +78044,9 @@ open class WMKeyboardService : InputMethodService() {
         // #566): an armed shift there turns the word's first letter into a
         // different one, `qaH` into `QaH`.
         if (language.letterCaseIsSpelling) return ShiftState.OFF
+        state.captureTarget()?.let { target ->
+            return captureAutoCapitalizeShift(state, target)
+        }
         val info = currentInputEditorInfo ?: return ShiftState.OFF
         if (info.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) {
             return ShiftState.OFF
@@ -77801,6 +78067,52 @@ open class WMKeyboardService : InputMethodService() {
         if (ic != null && caps and InputType.TYPE_TEXT_FLAG_CAP_WORDS == 0) {
             val before = ic.getTextBeforeCursor(QUOTE_CONTEXT_CHARS, 0)
             if (before != null && sentenceEndInsidePair(before)) return ShiftState.OFF
+        }
+        return ShiftState.ON
+    }
+
+    /**
+     * Auto-capitalization for keyboard-owned capture fields (such as Notes
+     * title/body and other prose tool boxes), honouring both standard sentence
+     * capitalization, deferred spaces, and [AutoTextSettings.capitalizeSentenceMarks].
+     */
+    private fun captureAutoCapitalizeShift(state: KeyboardUiState, target: CaptureTarget): ShiftState {
+        val autoCapsTarget = target.prose ||
+            target == CaptureTarget.NOTE_TITLE ||
+            target == CaptureTarget.CALENDAR_TITLE ||
+            target == CaptureTarget.CLOCK_LABEL ||
+            target == CaptureTarget.LAUNCHER_NOTE ||
+            target == CaptureTarget.REPEAT_TEXT
+        if (!autoCapsTarget) return ShiftState.OFF
+        val caret = state.captureCaretText() ?: return ShiftState.OFF
+        if (caret.hasSelection) return ShiftState.OFF
+        val start = (caret.at - QUOTE_CONTEXT_CHARS).coerceAtLeast(0)
+        val rawBefore = caret.text.substring(start, caret.at)
+        val key = state.captureKey()
+        val liveOwed = captureMarkSpace?.let {
+            it.owed && it.key == key && it.text == caret.text && it.at == caret.at
+        } == true
+        val effectiveBefore = if (liveOwed) "$rawBefore " else rawBefore
+        val autoText = state.settings.autoText
+        val asked = if (autoText.capitalizeWords) {
+            InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        } else {
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        var caps = android.text.TextUtils.getCapsMode(effectiveBefore, effectiveBefore.length, asked)
+        if (caps == 0) {
+            val sentenceMarks = autoText.capitalizeSentenceMarks
+            if (sentenceMarks.isNotEmpty() && WordParts.opensSentenceAfterMark(effectiveBefore, sentenceMarks)) {
+                caps = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            } else if (autoText.capitalizeWords && autoText.capitalizeWordParts &&
+                WordParts.opensPart(effectiveBefore.takeLast(2), marks = autoText.capitalizeAfterMarks)
+            ) {
+                caps = InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            }
+        }
+        if (caps == 0) return ShiftState.OFF
+        if (caps and InputType.TYPE_TEXT_FLAG_CAP_WORDS == 0 && sentenceEndInsidePair(effectiveBefore)) {
+            return ShiftState.OFF
         }
         return ShiftState.ON
     }

@@ -141,6 +141,8 @@ data class CaptureCallbacks(
     val onSnippet: (com.wasimaster.wmkeyboard.core.snippets.Snippet) -> Unit = {},
     /** One of the buttons kept beside the suggestions, pressed on the field's strip (#1847). */
     val onTool: (com.wasimaster.wmkeyboard.core.settings.ToolbarTool) -> Unit = {},
+    /** Strip offer chip actions (e.g. undo auto-added word) while a capture field has the strip. */
+    val onStripOfferAction: (com.wasimaster.wmkeyboard.ime.StripOfferAction) -> Unit = {},
 )
 
 /**

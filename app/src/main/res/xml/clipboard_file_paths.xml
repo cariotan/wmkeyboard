@@ -35,4 +35,6 @@
     <cache-path name="diagnostics" path="diagnostics/" />
     <!-- The screen a feedback report is about, shared to Telegram (#1242). -->
     <cache-path name="feedback" path="feedback/" />
+    <!-- Exported backup files in Downloads on Android 9 and below, for Export and share. -->
+    <external-path name="downloads_export" path="Download/" />
 </paths>

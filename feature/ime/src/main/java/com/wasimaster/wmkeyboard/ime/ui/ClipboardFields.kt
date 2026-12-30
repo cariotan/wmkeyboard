@@ -90,6 +90,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FormatQuote
 import com.wasimaster.wmkeyboard.core.settings.isSupportedTool
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.MenuBook
+import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.StickyNote2
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Search
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Folder
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.ArrowBack
@@ -327,6 +328,8 @@ data class ClipboardPanelActions(
     val onCollect: (ClipItem) -> Unit = {},
     /** Send to board (#1201): this clip onto the shared board; null where there is no board. */
     val onSendToBoard: ((ClipItem) -> Unit)? = null,
+    /** Save this text clip as a note in Notes. */
+    val onAddToNotes: (ClipItem) -> Unit = {},
     /** Send to other profile (#1556): this clip to the keyboard in the work profile or private space; null with none. */
     val onSendToProfile: ((ClipItem) -> Unit)? = null,
     /** The clipboard switcher's pick (#1542): the clipboard the panel shows, "" for the main one. */
@@ -3255,6 +3258,9 @@ private fun ClipboardHistory(
         (isSupportedTool(ToolbarTool.WEB_SEARCH) && ToolbarTool.WEB_SEARCH in state.settings.enabledTools) to
             (isSupportedTool(ToolbarTool.WIKIPEDIA) && ToolbarTool.WIKIPEDIA in state.settings.enabledTools)
     }
+    val notesEnabled = remember(state.settings.enabledTools) {
+        isSupportedTool(ToolbarTool.NOTES) && ToolbarTool.NOTES in state.settings.enabledTools
+    }
     val columns = if (session.list) 1 else clipboard.gridColumns.coerceIn(ClipGridColumnsRange)
     // Clips in rows (#1354): the cards line up row by row in the order they
     // were copied. The packed grid puts each card in its shortest column, so
@@ -3437,6 +3443,7 @@ private fun ClipboardHistory(
                 photoTranslate = photoTranslate,
                 webSearch = searchTools.first,
                 wikipedia = searchTools.second,
+                notesEnabled = notesEnabled,
                 entities = session.perClip[item.id].orEmpty(),
                 icons = session.entityIcons && picked == null,
                 iconsRoom = session.entityIcons,
@@ -3993,6 +4000,8 @@ private class ClipHold(
     /** The web search and Wikipedia tools are on, for the hold popup's two searches (#914). */
     val webSearch: Boolean = false,
     val wikipedia: Boolean = false,
+    /** The Notes tool is on, for the hold popup's Add as note action. */
+    val notesEnabled: Boolean = false,
     /** A tag on the card tapped (#612): the history filtered to it; null where there is no filter. */
     val onTagTap: ((String) -> Unit)? = null,
     /** The clipboard this clip is in, when that is not the open one (#1542): a search through all of them. */
@@ -4131,6 +4140,9 @@ private fun ClipHoldPopup(
         { onDismiss(); callbacks.actions.onName(item) }
     } else null
     val askAi = clipAskAi(item, onDismiss)
+    val addToNotes: (() -> Unit)? = if (hold.picked == null && hold.notesEnabled && textual && !item.sensitive && item.text.isNotBlank()) {
+        { onDismiss(); callbacks.actions.onAddToNotes(item) }
+    } else null
     if (fullText) {
         ClipFullTextPopup(
             item,
@@ -4180,6 +4192,7 @@ private fun ClipHoldPopup(
                     { onDismiss(); callbacks.onDelete(item) }
                 } else null,
                 onAskAi = askAi.takeIf { hold.picked == null },
+                onAddToNotes = addToNotes,
             ),
             onPaste = if (hold.holdPaste) {
                 { onDismiss(); callbacks.onItem(item) }
@@ -4326,6 +4339,8 @@ private class ClipTextActions(
     val onDelete: (() -> Unit)? = null,
     /** The clip's text to the AI chat (#1929), to ask about it. */
     val onAskAi: (() -> Unit)? = null,
+    /** Save the clip as a note in Notes. */
+    val onAddToNotes: (() -> Unit)? = null,
 )
 
 /**
@@ -4610,6 +4625,9 @@ private fun ClipTextActionButton(action: ClipHoldAction, item: ClipItem, actions
         }
         ClipHoldAction.ASK_AI -> actions.onAskAi?.let {
             ClipTextActionIcon(Icons.Outlined.AutoAwesome, stringResource(R.string.ime_selection_ask_ai), tint, it)
+        }
+        ClipHoldAction.ADD_TO_NOTES -> actions.onAddToNotes?.let {
+            ClipTextActionIcon(Icons.AutoMirrored.Outlined.StickyNote2, stringResource(R.string.ime_clip_add_to_notes), tint, it)
         }
         // A picture's own, in [ClipInfoPopup]: a text clip has none of them.
         ClipHoldAction.VIEW_IMAGE, ClipHoldAction.SHARE_IMAGE, ClipHoldAction.TRANSLATE_IMAGE,

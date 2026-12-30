@@ -49,11 +49,13 @@ class BackupDownloadsExportTest {
 
     @Test
     fun `EXPORT_BACKUP tool metadata matches opt-in one-shot non-direct-boot tool`() {
-        assertTrue(ToolbarTool.EXPORT_BACKUP in OptInOnlyTools)
-        assertFalse(ToolbarTool.EXPORT_BACKUP in ActionOnlyTools)
-        assertFalse(ToolbarTool.EXPORT_BACKUP in EverythingTools)
-        assertFalse(isDirectBootSafeTool(ToolbarTool.EXPORT_BACKUP))
-        assertFalse(toolOpensScreen(ToolbarTool.EXPORT_BACKUP))
-        assertTrue(isSupportedTool(ToolbarTool.EXPORT_BACKUP))
+        for (tool in listOf(ToolbarTool.EXPORT_BACKUP, ToolbarTool.EXPORT_AND_SHARE_BACKUP)) {
+            assertTrue(tool in OptInOnlyTools)
+            assertFalse(tool in ActionOnlyTools)
+            assertFalse(tool in EverythingTools)
+            assertFalse(isDirectBootSafeTool(tool))
+            assertFalse(toolOpensScreen(tool))
+            assertTrue(isSupportedTool(tool))
+        }
     }
 }

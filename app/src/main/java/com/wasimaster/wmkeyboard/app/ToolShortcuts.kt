@@ -46,7 +46,7 @@ internal object ToolLaunch {
     )
 
     /** One-shot tools with no panel that still launch directly from a shortcut. */
-    val directActions: Set<ToolbarTool> = setOf(ToolbarTool.EXPORT_BACKUP)
+    val directActions: Set<ToolbarTool> = setOf(ToolbarTool.EXPORT_BACKUP, ToolbarTool.EXPORT_AND_SHARE_BACKUP)
 
     /** Resolves a tool name that [ToolLaunch] can open: a panel tool or a direct action. */
     fun launchableTool(name: String): ToolbarTool? =

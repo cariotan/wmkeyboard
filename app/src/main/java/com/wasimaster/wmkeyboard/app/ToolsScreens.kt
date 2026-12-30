@@ -168,6 +168,7 @@ internal fun toolTitle(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.GALLERY -> ImeR.string.ime_tool_gallery
     ToolbarTool.CALENDAR -> ImeR.string.ime_tool_calendar
     ToolbarTool.INCOGNITO -> ImeR.string.ime_tool_incognito
+    ToolbarTool.STRICT_MODE -> ImeR.string.ime_tool_strict_mode
     ToolbarTool.POWER_SAVING -> ImeR.string.ime_tool_power_saving
     ToolbarTool.THEMES -> ImeR.string.ime_tool_themes
     ToolbarTool.AUTOCORRECT -> ImeR.string.ime_tool_autocorrect
@@ -205,6 +206,7 @@ internal fun toolTitle(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.STATISTICS -> ImeR.string.ime_tool_statistics
     ToolbarTool.RESOURCES -> ImeR.string.ime_tool_resources
     ToolbarTool.EXPORT_BACKUP -> ImeR.string.ime_tool_export_backup
+    ToolbarTool.EXPORT_AND_SHARE_BACKUP -> ImeR.string.ime_tool_export_and_share_backup
     ToolbarTool.FIND_REPLACE -> ImeR.string.ime_tool_find_replace
     ToolbarTool.NOTES -> ImeR.string.ime_tool_notes
     ToolbarTool.TODO -> ImeR.string.ime_tool_todo
@@ -294,6 +296,7 @@ internal fun toolDescription(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.GALLERY -> R.string.fonts_tool_gallery_desc
     ToolbarTool.CALENDAR -> R.string.fonts_tool_calendar_desc
     ToolbarTool.INCOGNITO -> R.string.fonts_tool_incognito_desc
+    ToolbarTool.STRICT_MODE -> R.string.fonts_tool_strict_mode_desc
     ToolbarTool.POWER_SAVING -> R.string.fonts_tool_power_saving_desc
     ToolbarTool.THEMES -> R.string.fonts_tool_themes_desc
     ToolbarTool.AUTOCORRECT -> R.string.fonts_tool_autocorrect_desc
@@ -331,6 +334,7 @@ internal fun toolDescription(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.STATISTICS -> R.string.fonts_tool_statistics_desc
     ToolbarTool.RESOURCES -> R.string.fonts_tool_resources_desc
     ToolbarTool.EXPORT_BACKUP -> R.string.fonts_tool_export_backup_desc
+    ToolbarTool.EXPORT_AND_SHARE_BACKUP -> R.string.fonts_tool_export_and_share_backup_desc
     ToolbarTool.FIND_REPLACE -> R.string.fonts_tool_find_replace_desc
     ToolbarTool.NOTES -> R.string.fonts_tool_notes_desc
     ToolbarTool.TODO -> R.string.fonts_tool_todo_desc
@@ -978,9 +982,10 @@ private fun buildToolGroups(splitPanels: Boolean): List<Pair<Int, List<ToolbarTo
             ToolbarTool.COPY, ToolbarTool.CUT, ToolbarTool.PASTE,
             ToolbarTool.AUTOCORRECT, ToolbarTool.SELECTION_ACTIONS, ToolbarTool.PHONETIC_ENGLISH,
             ToolbarTool.LANGUAGE, ToolbarTool.LANGUAGE_LAYOUT, ToolbarTool.FANCY, ToolbarTool.CUSTOM_LAYOUT, ToolbarTool.INCOGNITO, ToolbarTool.PRIVACY_SHADE,
+            ToolbarTool.STRICT_MODE,
             ToolbarTool.PASSWORD_MANAGER, ToolbarTool.SUGGESTION_BAR, ToolbarTool.SOUND_HAPTICS,
             ToolbarTool.THEMES, ToolbarTool.POWER_SAVING, ToolbarTool.SETTINGS, ToolbarTool.STATISTICS,
-            ToolbarTool.RESOURCES, ToolbarTool.EXPORT_BACKUP,
+            ToolbarTool.RESOURCES, ToolbarTool.EXPORT_BACKUP, ToolbarTool.EXPORT_AND_SHARE_BACKUP,
         ),
     )
     add(

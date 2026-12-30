@@ -134,8 +134,12 @@ class ToolShortcutActivity : FragmentActivity() {
             return
         }
         if (opened == ToolbarTool.EXPORT_BACKUP) {
-            runExportBackupShortcut()
+            runExportBackupShortcut(share = false)
             finishLeavingNoTask()
+            return
+        }
+        if (opened == ToolbarTool.EXPORT_AND_SHARE_BACKUP) {
+            runExportBackupShortcut(share = true)
             return
         }
         // An app-list entry: every one starts this activity, with no address.
@@ -266,10 +270,11 @@ class ToolShortcutActivity : FragmentActivity() {
         }
     }
 
-    private fun runExportBackupShortcut() {
+    private fun runExportBackupShortcut(share: Boolean) {
         val app = applicationContext
         val title = app.getString(ImeR.string.ime_export_backup_running)
         val failure = app.getString(ImeR.string.ime_export_backup_failed)
+        val shareTitle = app.getString(ImeR.string.ime_export_backup_share_title)
         val started = BackgroundTasks.start(
             context = app,
             key = BackupDownloadsExport.TASK_KEY,
@@ -280,13 +285,19 @@ class ToolShortcutActivity : FragmentActivity() {
                 val lock = repository.appLock.first()
                 if (lock.enabled && "action_export_settings" in lock.lockedTargets) {
                     val msg = app.getString(ImeR.string.ime_export_backup_locked)
-                    withContext(Dispatchers.Main) { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show() }
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+                        if (share && !isFinishing && !isDestroyed) finishLeavingNoTask()
+                    }
                     return@start BackgroundTasks.Outcome(msg, ok = false)
                 }
                 val auto = repository.settings.first().autoBackup
                 if (auto.exportSectionSet.isEmpty()) {
                     val msg = app.getString(ImeR.string.ime_export_backup_nothing)
-                    withContext(Dispatchers.Main) { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show() }
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+                        if (share && !isFinishing && !isDestroyed) finishLeavingNoTask()
+                    }
                     return@start BackgroundTasks.Outcome(msg, ok = false)
                 }
                 val result = BackupDownloadsExport.export(
@@ -294,6 +305,26 @@ class ToolShortcutActivity : FragmentActivity() {
                     repository = repository,
                     auto = auto,
                 )
+                val chooser = if (share && result is BackupDownloadsExport.Result.Done) {
+                    result.uri?.let { uri ->
+                        BackupDownloadsExport.shareIntent(
+                            uri = uri,
+                            fileName = result.fileName,
+                            mimeType = result.mimeType,
+                            chooserTitle = shareTitle,
+                        )
+                    }
+                } else {
+                    null
+                }
+                val sharePending = chooser?.let {
+                    android.app.PendingIntent.getActivity(
+                        app,
+                        0,
+                        it,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+                    )
+                }
                 val outcome = when (result) {
                     is BackupDownloadsExport.Result.Done -> {
                         val msg = if (result.encrypted) {
@@ -301,7 +332,7 @@ class ToolShortcutActivity : FragmentActivity() {
                         } else {
                             app.getString(ImeR.string.ime_export_backup_done, result.fileName)
                         }
-                        BackgroundTasks.Outcome(msg, ok = true)
+                        BackgroundTasks.Outcome(msg, ok = true, contentIntent = sharePending)
                     }
                     BackupDownloadsExport.Result.NothingSelected ->
                         BackgroundTasks.Outcome(
@@ -311,12 +342,19 @@ class ToolShortcutActivity : FragmentActivity() {
                     is BackupDownloadsExport.Result.Failed ->
                         BackgroundTasks.Outcome(failure, ok = false)
                 }
-                withContext(Dispatchers.Main) { Toast.makeText(app, outcome.message, Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(app, outcome.message, Toast.LENGTH_SHORT).show()
+                    if (chooser != null && runCatching { startActivity(chooser) }.isFailure) {
+                        Toast.makeText(app, ImeR.string.ime_export_backup_share_no_app, Toast.LENGTH_SHORT).show()
+                    }
+                    if (share && !isFinishing && !isDestroyed) finishLeavingNoTask()
+                }
                 outcome
             },
         )
         val initial = if (started) ImeR.string.ime_export_backup_started else ImeR.string.ime_export_backup_already_running
         Toast.makeText(app, initial, Toast.LENGTH_SHORT).show()
+        if (share && !started) finishLeavingNoTask()
     }
 
     companion object {

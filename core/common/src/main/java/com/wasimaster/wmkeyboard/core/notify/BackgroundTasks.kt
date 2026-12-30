@@ -76,8 +76,12 @@ object BackgroundTasks {
     /** Whether the job under [key] is running now. */
     fun isRunning(key: String): Boolean = states.value[key] is TaskState.Running
 
-    /** What a job hands back when it ends: the sentence to show, and whether it worked. */
-    class Outcome(val message: String, val ok: Boolean = true)
+    /** What a job hands back when it ends: the sentence to show, whether it worked, and an optional notification tap intent. */
+    class Outcome(
+        val message: String,
+        val ok: Boolean = true,
+        val contentIntent: PendingIntent? = null,
+    )
 
     /**
      * What a running job reports through. Safe from any thread, and cheap to
@@ -203,7 +207,11 @@ object BackgroundTasks {
             setStyle(NotificationCompat.BigTextStyle().bigText(outcome.message))
             setAutoCancel(true)
             setSilent(outcome.ok)
-            openApp(context)
+            if (outcome.contentIntent != null) {
+                setContentIntent(outcome.contentIntent)
+            } else {
+                openApp(context)
+            }
         }
     }
 

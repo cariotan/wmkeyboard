@@ -762,7 +762,7 @@ internal fun ToolDetailSettings(
                 ) { onNavigate("resources") }
             }
         }
-        ToolbarTool.EXPORT_BACKUP -> SettingsGroup {
+        ToolbarTool.EXPORT_BACKUP, ToolbarTool.EXPORT_AND_SHARE_BACKUP -> SettingsGroup {
             item {
                 NavRow(
                     R.string.home_backup_title,
@@ -2607,6 +2607,16 @@ internal fun ToolDetailSettings(
                         )
                     }
                 }
+            }
+        }
+        ToolbarTool.STRICT_MODE -> SettingsGroup(stringResource(R.string.tooldetail_options_group)) {
+            item {
+                ToggleSetting(
+                    R.string.tooldetail_strict_mode_title,
+                    stringResource(R.string.tooldetail_strict_mode_subtitle),
+                    settings.watch { it.strictMode },
+                    default = SettingsDefaults.strictMode,
+                ) { scope.launch { repository.setStrictMode(it) } }
             }
         }
         ToolbarTool.SELECTION_ACTIONS -> SettingsGroup(stringResource(R.string.tooldetail_options_group)) {

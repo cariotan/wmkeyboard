@@ -194,6 +194,8 @@
     <string name="ime_service_incognito_switch_toast">Incognito is on. Tap the Incognito tool to turn it off</string>
     <string name="ime_service_incognito_on_toast">Incognito is on. The keyboard does not learn what you type.</string>
     <string name="ime_service_incognito_off_toast">Incognito is off</string>
+    <string name="ime_service_strict_mode_on_toast">Strict mode is on. Pick a suggestion or glide every word.</string>
+    <string name="ime_service_strict_mode_off_toast">Strict mode is off</string>
     <string name="ime_service_power_saving_on_toast">Power saving is on</string>
     <string name="ime_service_resize_floating_toast">Dock the keyboard to resize it</string>
     <!-- The One-handed tool was pressed with the phone sideways while the "Portrait only" setting holds the mode off there. -->

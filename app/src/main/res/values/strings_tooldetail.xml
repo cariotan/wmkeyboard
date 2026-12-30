@@ -609,6 +609,10 @@
     <string name="tooldetail_selection_actions_nav_title">All selection action settings</string>
     <string name="tooldetail_selection_actions_nav_subtitle">Where the bar appears, which actions it offers, and their order</string>
 
+    <!-- Strict mode tool. -->
+    <string name="tooldetail_strict_mode_title">Strict mode</string>
+    <string name="tooldetail_strict_mode_subtitle">Block Space on typed words so every word is picked from suggestions or glided. Pauses in password, URL, email, and numeric fields</string>
+
     <!-- Fancy text tool. -->
     <string name="tooldetail_fancy_style_title">Style to start with</string>
     <string name="tooldetail_fancy_style_subtitle">The style the tool turns on. The strip over the keys still changes it</string>

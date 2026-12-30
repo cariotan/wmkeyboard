@@ -44,6 +44,8 @@
     <!-- Spoken after the name of the space key. Space is about to replace the
          word being typed. %1$s is the word it puts in. -->
     <string name="ime_key_space_correction">changes the word to %1$s</string>
+    <!-- Shown briefly on the spacebar when Strict Mode blocks Space on a typed word. -->
+    <string name="ime_key_space_strict_hint">Pick suggestion or glide</string>
 
     <!-- Names for the enter key. The field that has the cursor decides which
          one the keyboard shows. -->
@@ -600,6 +602,7 @@
     <string name="ime_tool_wm_pass">WM Pass</string>
     <string name="ime_tool_password_manager">Fill password</string>
     <string name="ime_tool_suggestion_bar">Show or hide suggestions</string>
+    <string name="ime_tool_strict_mode">Strict mode</string>
     <string name="ime_wmpass_username">Username</string>
     <string name="ime_wmpass_password">Password</string>
     <string name="ime_wmpass_code">Code</string>
@@ -827,6 +830,7 @@
     <string name="ime_tool_statistics">Statistics</string>
     <string name="ime_tool_resources">Resources</string>
     <string name="ime_tool_export_backup">Export to a file</string>
+    <string name="ime_tool_export_and_share_backup">Export &amp; share</string>
     <string name="ime_export_backup_running">Exporting backup to Downloads</string>
     <string name="ime_export_backup_started">Exporting backup to Downloads…</string>
     <string name="ime_export_backup_already_running">Backup export is already running</string>
@@ -835,6 +839,8 @@
     <string name="ime_export_backup_nothing">Nothing selected to export in Backup settings</string>
     <string name="ime_export_backup_locked">Export is locked — open Backup settings to unlock</string>
     <string name="ime_export_backup_failed">Could not save backup to Downloads</string>
+    <string name="ime_export_backup_share_title">Share backup</string>
+    <string name="ime_export_backup_share_no_app">No app found to share this backup</string>
     <string name="ime_tool_media_control">Media</string>
     <string name="ime_tool_kde_connect" translatable="false">KDE Connect</string>
     <string name="ime_tool_plugins">Plugins</string>
@@ -1171,6 +1177,7 @@
     <string name="ime_clip_collect">Collect copies here</string>
     <string name="ime_clip_collect_stop">Stop collecting</string>
     <string name="ime_clip_send_to_board">Send to board</string>
+    <string name="ime_clip_add_to_notes">Add as note</string>
     <string name="ime_clip_sent_to_board_toast">Sent to the shared board</string>
     <string name="ime_clip_collect_toast">New copies go into this clip. Press Collect copies here on it again to stop.</string>
     <string name="ime_clip_collect_off_toast">New copies are clips of their own again</string>

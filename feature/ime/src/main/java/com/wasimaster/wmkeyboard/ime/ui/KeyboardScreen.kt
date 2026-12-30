@@ -7499,6 +7499,7 @@ internal fun RowScope.LatinSuggestionChips(
             .weight(weight)
             .fillMaxHeight()
             .then(splitCut?.tracker ?: Modifier)
+            .strictModeStripPulse(kb.reduceMotion)
             // Fades in a beat behind the emoji's slide as candidates arrive,
             // and out as they leave (see [stripContentAlpha]).
             .graphicsLayer { this.alpha = alpha() },
@@ -11120,6 +11121,7 @@ internal fun toolLabelRes(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.WEATHER -> R.string.ime_tool_weather
     ToolbarTool.CALENDAR -> R.string.ime_tool_calendar
     ToolbarTool.INCOGNITO -> R.string.ime_tool_incognito
+    ToolbarTool.STRICT_MODE -> R.string.ime_tool_strict_mode
     ToolbarTool.SELECTION_ACTIONS -> R.string.ime_tool_selection_actions
     ToolbarTool.PHONETIC_ENGLISH -> R.string.ime_tool_phonetic_english
     ToolbarTool.POWER_SAVING -> R.string.ime_tool_power_saving
@@ -11158,6 +11160,7 @@ internal fun toolLabelRes(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.STATISTICS -> R.string.ime_tool_statistics
     ToolbarTool.RESOURCES -> R.string.ime_tool_resources
     ToolbarTool.EXPORT_BACKUP -> R.string.ime_tool_export_backup
+    ToolbarTool.EXPORT_AND_SHARE_BACKUP -> R.string.ime_tool_export_and_share_backup
     ToolbarTool.FIND_REPLACE -> R.string.ime_tool_find_replace
     ToolbarTool.NOTES -> R.string.ime_tool_notes
     ToolbarTool.TODO -> R.string.ime_tool_todo
@@ -11256,6 +11259,7 @@ private fun toolActive(tool: ToolbarTool, state: KeyboardUiState): Boolean = whe
     ToolbarTool.WEATHER -> state.panel == PanelMode.WEATHER
     ToolbarTool.CALENDAR -> state.panel == PanelMode.CALENDAR
     ToolbarTool.INCOGNITO -> state.incognitoOn
+    ToolbarTool.STRICT_MODE -> state.settings.strictMode
     ToolbarTool.SELECTION_ACTIONS -> state.settings.selectionMacros.enabled
     ToolbarTool.PHONETIC_ENGLISH ->
         state.settings.suggestionStrip.phoneticEnglishFor(state.composer.phoneticLanguage)
@@ -11283,6 +11287,7 @@ private fun toolActive(tool: ToolbarTool, state: KeyboardUiState): Boolean = whe
     // A shortcut to a screen of the settings app, as Statistics is (#1380).
     ToolbarTool.RESOURCES -> false
     ToolbarTool.EXPORT_BACKUP -> false
+    ToolbarTool.EXPORT_AND_SHARE_BACKUP -> false
     ToolbarTool.FIND_REPLACE -> state.panel == PanelMode.FIND_REPLACE
     ToolbarTool.NOTES -> state.panel == PanelMode.NOTES || state.panel == PanelMode.NOTES_VAULT
     ToolbarTool.TODO -> state.panel == PanelMode.TODO
@@ -18096,7 +18101,8 @@ private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(state.settings.toolbarHeightDp.dp),
+            .height(state.settings.toolbarHeightDp.dp)
+            .strictModeStripPulse(LocalKbTheme.current.reduceMotion),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Dictation into this field (#353): a microphone at the end of its
@@ -18161,6 +18167,7 @@ private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
         } else if (snippetsOpen) {
             CaptureSnippetRow(state, onPick = { snippetsOpen = false; capture.onSnippet(it) }, onClose = { snippetsOpen = false })
         } else {
+            val wordAddUndo = state.wordAddUndo
             if (clipActions != null && lastCopy != null) {
                 ClipboardSuggestionChip(
                     clip = lastCopy,
@@ -18169,6 +18176,21 @@ private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
                     modifier = Modifier
                         .widthIn(max = if (state.captureSuggestions.isEmpty()) ClipChipMaxWidth else 140.dp)
                         .padding(horizontal = 4.dp),
+                )
+            } else if (wordAddUndo != null) {
+                val shares = state.captureSuggestions.isNotEmpty()
+                OfferChip(
+                    label = stringResource(R.string.ime_word_add_undo_chip, wordAddUndo),
+                    icon = Icons.AutoMirrored.Outlined.Undo,
+                    declineDescription = stringResource(R.string.ime_word_add_undo_dismiss_desc),
+                    onAccept = { capture.onStripOfferAction(StripOfferAction.UndoWordAdd) },
+                    onDecline = { capture.onStripOfferAction(StripOfferAction.DismissWordAddUndo) },
+                    stretch = !shares,
+                    modifier = if (shares) {
+                        Modifier.widthIn(max = 180.dp).padding(horizontal = 4.dp)
+                    } else {
+                        Modifier.weight(1f).padding(horizontal = 4.dp)
+                    },
                 )
             }
             LatinSuggestionChips(
@@ -35205,64 +35227,70 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                 )
             }
         }
-        KeyAction.Space -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            // Split-spacebar left halves carry an empty label: no language name.
-            // A named icon takes the name's place, or sits before it when the
-            // key asks for both (issue #187). A keypad's space key draws its
-            // open-box legend as a glyph, like any other key on the pad (#459).
-            val padGlyph = key.label == PAD_SPACE_LABEL && namedIcon == null
-            // The kana flick pad's space says what it does, as a Japanese
-            // phone keyboard's does: 空白 (space), and 変換 (convert) while a
-            // reading is waiting to be converted.
-            val kanaSpace = key.label == KANA_SPACE_LABEL && namedIcon == null
-            val showText = !padGlyph && !kanaSpace && key.label.isNotEmpty() && (namedIcon == null || key.iconBesideLabel)
-            val correction = spacebarCorrection()
-            if (correction != null) {
-                SpacebarCorrectionLabel(correction, contentColor, fontScale)
-            } else if (kanaSpace) {
-                KanaSpaceLabel(contentColor, fontScale)
-            } else if (padGlyph) {
-                Text(
-                    text = PAD_SPACE_LABEL,
-                    fontSize = (LetterLabelSp * (visual.drawnLabelScale() ?: 1f) * fontScale).sp,
-                    color = contentColor,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            } else if (showText || namedIcon != null) {
-                SpacebarArrowsRow(
-                    showArrows = visual.spaceArrows,
-                    tint = contentColor.copy(alpha = 0.35f),
-                    arrowSize = (14 * fontScale).dp,
-                ) {
-                    if (namedIcon != null) {
-                        // Beside the name it is read at the name's weight; alone
-                        // it is the key's face, like an icon on any other key.
-                        NamedKeyIcon(
-                            namedIcon,
-                            contentDescription = if (showText) null else visual.spoken.resolved(),
-                            tint = if (showText) contentColor.copy(alpha = 0.5f) else contentColor,
-                            modifier = Modifier.size(((if (showText) 16f else 22f) * fontScale * iconScale).dp),
-                        )
-                    }
-                    // A custom label replaces the language name; %s inside it
-                    // puts the name back, so "— %s —" keeps tracking the mode.
-                    if (showText) Text(
-                        text = visual.spaceText,
-                        fontSize = (11 * fontScale).sp,
-                        color = contentColor.copy(alpha = 0.5f),
+        KeyAction.Space -> {
+            val strictPulse = strictModePulse()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .strictModeSpacebarShake(strictPulse, settings.reduceMotion),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Split-spacebar left halves carry an empty label: no language name.
+                // A named icon takes the name's place, or sits before it when the
+                // key asks for both (issue #187). A keypad's space key draws its
+                // open-box legend as a glyph, like any other key on the pad (#459).
+                val padGlyph = key.label == PAD_SPACE_LABEL && namedIcon == null
+                // The kana flick pad's space says what it does, as a Japanese
+                // phone keyboard's does: 空白 (space), and 変換 (convert) while a
+                // reading is waiting to be converted.
+                val kanaSpace = key.label == KANA_SPACE_LABEL && namedIcon == null
+                val showText = !padGlyph && !kanaSpace && key.label.isNotEmpty() && (namedIcon == null || key.iconBesideLabel)
+                val correction = spacebarCorrection()
+                if (strictPulse != null) {
+                    StrictModeSpacebarHint(MaterialTheme.colorScheme.primary, fontScale)
+                } else if (correction != null) {
+                    SpacebarCorrectionLabel(correction, contentColor, fontScale)
+                } else if (kanaSpace) {
+                    KanaSpaceLabel(contentColor, fontScale)
+                } else if (padGlyph) {
+                    Text(
+                        text = PAD_SPACE_LABEL,
+                        fontSize = (LetterLabelSp * (visual.drawnLabelScale() ?: 1f) * fontScale).sp,
+                        color = contentColor,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
                     )
-                    // Issue #752: the speed of the last few words, on its own
-                    // scope, so a new reading redraws this text and nothing else.
-                    if (showText) SpacebarLiveWpm(contentColor, fontScale)
+                } else if (showText || namedIcon != null) {
+                    SpacebarArrowsRow(
+                        showArrows = visual.spaceArrows,
+                        tint = contentColor.copy(alpha = 0.35f),
+                        arrowSize = (14 * fontScale).dp,
+                    ) {
+                        if (namedIcon != null) {
+                            // Beside the name it is read at the name's weight; alone
+                            // it is the key's face, like an icon on any other key.
+                            NamedKeyIcon(
+                                namedIcon,
+                                contentDescription = if (showText) null else visual.spoken.resolved(),
+                                tint = if (showText) contentColor.copy(alpha = 0.5f) else contentColor,
+                                modifier = Modifier.size(((if (showText) 16f else 22f) * fontScale * iconScale).dp),
+                            )
+                        }
+                        // A custom label replaces the language name; %s inside it
+                        // puts the name back, so "— %s —" keeps tracking the mode.
+                        if (showText) Text(
+                            text = visual.spaceText,
+                            fontSize = (11 * fontScale).sp,
+                            color = contentColor.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        // Issue #752: the speed of the last few words, on its own
+                        // scope, so a new reading redraws this text and nothing else.
+                        if (showText) SpacebarLiveWpm(contentColor, fontScale)
+                    }
                 }
             }
         }

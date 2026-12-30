@@ -171,6 +171,7 @@
     <string name="fonts_tool_typing_test_desc">Time your typing on this keyboard and keep a record of your best scores</string>
     <string name="fonts_tool_resources_desc">Open the Resources screen: the memory, processor time and models the keyboard is using</string>
     <string name="fonts_tool_export_backup_desc">Save a backup file straight to Downloads using your Export to a file settings</string>
+    <string name="fonts_tool_export_and_share_backup_desc">Save a backup file to Downloads using your Export to a file settings, then open the share sheet to choose an app</string>
     <string name="fonts_tool_statistics_desc">Open your typing statistics: your level, achievements and where you tap</string>
     <string name="fonts_tool_kde_connect_desc">Use a paired computer from the keyboard: its mouse, keys, media, clipboard and files. The computer can type into the phone too</string>
     <string name="fonts_tool_media_control_desc">Play, pause and skip the media that plays now. It shows album art and a seek bar</string>
@@ -196,6 +197,7 @@
     <string name="fonts_tool_timestamp_desc">Type the date and time in one tap, in the format chosen in the Clock tool</string>
     <string name="fonts_tool_password_manager_desc">Treat the field as a password field and ask your password manager to fill it. Tap again to go back</string>
     <string name="fonts_tool_suggestion_bar_desc">Show the suggestion bar where it is hidden, or hide it where it shows. Use it again to go back</string>
+    <string name="fonts_tool_strict_mode_desc">Require every word to come from the suggestion strip or glide typing instead of committing with Space</string>
     <string name="fonts_tool_clear_field_desc">Delete everything in the field in one tap. Undo brings it back</string>
     <string name="fonts_tool_select_mode_desc">Every cursor move selects text until you turn it off</string>
     <string name="fonts_tool_copy_desc">Copy the selected text</string>

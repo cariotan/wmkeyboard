@@ -277,6 +277,13 @@ enum class ToolbarTool {
     // section list, secrets toggle and passphrase sealing as Backup → Export to
     // a file, without opening a file picker.
     EXPORT_BACKUP,
+    // Same as EXPORT_BACKUP, and opens Android's share sheet once the file is
+    // written so the user can pick an app to send it to.
+    EXPORT_AND_SHARE_BACKUP,
+    // Strict mode: typed words cannot be committed with Space — they must be
+    // picked from the suggestion strip or glided. Stands down in password,
+    // URL, email, and numeric fields.
+    STRICT_MODE,
 }
 
 /** The tools that press one of Android's own buttons (#1521), each with its button. */
@@ -380,6 +387,8 @@ fun isDirectBootSafeTool(tool: ToolbarTool): Boolean = when (tool) {
     ToolbarTool.TIMESTAMP,
     // Only changes what the keyboard shows, until it closes.
     ToolbarTool.SUGGESTION_BAR,
+    // A switch over a setting, mirrored into the pre-unlock store.
+    ToolbarTool.STRICT_MODE,
     -> true
     // The cursor moves only touch the input connection.
     else -> tool in CursorTools
@@ -412,6 +421,8 @@ fun toolOpensScreen(tool: ToolbarTool): Boolean = when (tool) {
     ToolbarTool.PASSWORD_MANAGER, ToolbarTool.SUGGESTION_BAR,
     ToolbarTool.FOCUS_SWITCH, ToolbarTool.DELETE_WORD, ToolbarTool.CLIP_COLLECT, ToolbarTool.DECODE_SELECTION,
     ToolbarTool.EXPORT_BACKUP,
+    ToolbarTool.EXPORT_AND_SHARE_BACKUP,
+    ToolbarTool.STRICT_MODE,
     -> false
     // The cursor moves nudge the caret and nothing else, and the clipboard trio
     // acts on the selection in place.
@@ -469,7 +480,13 @@ fun isSupportedTool(tool: ToolbarTool): Boolean = when {
  * layout per language, which is nearly everyone.
  */
 val OptInOnlyTools: Set<ToolbarTool> =
-    setOf(ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.SUGGESTION_BAR, ToolbarTool.LANGUAGE_LAYOUT, ToolbarTool.EXPORT_BACKUP)
+    setOf(
+        ToolbarTool.LEARN_FROM_TEXT,
+        ToolbarTool.SUGGESTION_BAR,
+        ToolbarTool.LANGUAGE_LAYOUT,
+        ToolbarTool.EXPORT_BACKUP,
+        ToolbarTool.EXPORT_AND_SHARE_BACKUP,
+    )
 
 /**
  * Tools that are only ever something a gesture does: a flick arm, a key or its
@@ -558,9 +575,10 @@ val ToolTopUps: Set<ToolbarTool> = setOf(ToolbarTool.WIKIPEDIA, ToolbarTool.POWE
  */
 private val RestOfToolOrder: List<ToolbarTool> = listOf(
     ToolbarTool.WEB_SEARCH, ToolbarTool.IMAGE_SEARCH, ToolbarTool.BROWSER, ToolbarTool.AI_REPLY,
-    ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.FIND_REPLACE, ToolbarTool.TYPING_TEST, ToolbarTool.SPEED_TEST, ToolbarTool.STATISTICS, ToolbarTool.RESOURCES, ToolbarTool.EXPORT_BACKUP, ToolbarTool.PLUGINS,
+    ToolbarTool.LEARN_FROM_TEXT, ToolbarTool.FIND_REPLACE, ToolbarTool.TYPING_TEST, ToolbarTool.SPEED_TEST, ToolbarTool.STATISTICS, ToolbarTool.RESOURCES, ToolbarTool.EXPORT_BACKUP, ToolbarTool.EXPORT_AND_SHARE_BACKUP, ToolbarTool.PLUGINS,
     ToolbarTool.CUSTOM_LAYOUT, ToolbarTool.LANGUAGE, ToolbarTool.LANGUAGE_LAYOUT,
     ToolbarTool.FLOATING, ToolbarTool.PERSISTENT, ToolbarTool.RESIZE, ToolbarTool.INCOGNITO, ToolbarTool.PRIVACY_SHADE,
+    ToolbarTool.STRICT_MODE,
     ToolbarTool.SELECTION_ACTIONS, ToolbarTool.PHONETIC_ENGLISH, ToolbarTool.SOUND_HAPTICS,
     ToolbarTool.EMOJI_MIX, ToolbarTool.KAOMOJI, ToolbarTool.MUSIC_ID, ToolbarTool.FILES, ToolbarTool.WM_CHROMA, ToolbarTool.REMOTE, ToolbarTool.TIMESTAMP, ToolbarTool.PASSWORD_MANAGER,
     ToolbarTool.SUGGESTION_BAR,

@@ -1,11 +1,15 @@
 package com.wasimaster.wmkeyboard.core.settings
 
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import androidx.core.content.FileProvider
 import com.wasimaster.wmkeyboard.core.settings.sink.BackupLog
 import com.wasimaster.wmkeyboard.core.util.runCancellable
 import java.io.BufferedOutputStream
@@ -43,6 +47,8 @@ object BackupDownloadsExport {
             val includeSecrets: Boolean,
             val skipped: Set<ConfigBackup.Section>,
             val locationsOmitted: Boolean,
+            val uri: Uri? = null,
+            val mimeType: String = mimeType(encrypted),
         ) : Result
 
         data object NothingSelected : Result
@@ -63,6 +69,25 @@ object BackupDownloadsExport {
     fun mimeType(sealed: Boolean): String =
         if (sealed) ConfigBackup.ENCRYPTED_MIME_TYPE else ConfigBackup.MIME_TYPE
 
+    /** Builds a chooser intent for sharing an exported backup file to another app. */
+    fun shareIntent(
+        uri: Uri,
+        fileName: String,
+        mimeType: String,
+        chooserTitle: CharSequence? = null,
+    ): Intent {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TITLE, fileName)
+            clipData = ClipData.newRawUri(fileName, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(send, chooserTitle).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
     suspend fun export(
         context: Context,
         repository: SettingsRepository,
@@ -80,12 +105,13 @@ object BackupDownloadsExport {
         val (versionCode, versionName) = appVersion(app)
 
         var skipped = emptySet<ConfigBackup.Section>()
+        var exportedUri: Uri? = null
         val written = runCancellable {
             withContext(Dispatchers.IO) {
                 skipped = AutoBackupRunner.exportSectionsToDrop(repository, requested)
                 val sections = requested - skipped
                 if (sections.isEmpty()) throw IOException("no exportable sections left")
-                writeToDownloads(app, name, mime) { raw ->
+                exportedUri = writeToDownloads(app, name, mime) { raw ->
                     BufferedOutputStream(raw).use { file ->
                         suspend fun bundleTo(out: OutputStream) = repository.exportConfigTo(
                             out = out,
@@ -122,6 +148,8 @@ object BackupDownloadsExport {
             locationsOmitted = ConfigBackup.Section.SETTINGS in requested &&
                 !includeSecrets &&
                 auto.locations.isNotEmpty(),
+            uri = exportedUri,
+            mimeType = mime,
         )
     }
 
@@ -130,11 +158,11 @@ object BackupDownloadsExport {
         fileName: String,
         mimeType: String,
         write: suspend (OutputStream) -> Unit,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    ): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             writeViaMediaStore(app, fileName, mimeType, write)
         } else {
-            writeViaLegacyDownloads(fileName, write)
+            writeViaLegacyDownloads(app, fileName, write)
         }
     }
 
@@ -143,7 +171,7 @@ object BackupDownloadsExport {
         fileName: String,
         mimeType: String,
         write: suspend (OutputStream) -> Unit,
-    ) {
+    ): Uri {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IOException("MediaStore.Downloads requires Android 10+")
         }
@@ -162,6 +190,7 @@ object BackupDownloadsExport {
             out.use { write(it) }
             val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             resolver.update(uri, ready, null, null)
+            return uri
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw t
@@ -169,9 +198,10 @@ object BackupDownloadsExport {
     }
 
     private suspend fun writeViaLegacyDownloads(
+        app: Context,
         fileName: String,
         write: suspend (OutputStream) -> Unit,
-    ) {
+    ): Uri? {
         @Suppress("DEPRECATION")
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         if (!dir.exists() && !dir.mkdirs()) {
@@ -184,6 +214,9 @@ object BackupDownloadsExport {
             runCatching { target.delete() }
             throw t
         }
+        return runCatching {
+            FileProvider.getUriForFile(app, "${app.packageName}.clipboard", target)
+        }.getOrNull()
     }
 
     internal fun uniqueFile(dir: File, fileName: String): File {
