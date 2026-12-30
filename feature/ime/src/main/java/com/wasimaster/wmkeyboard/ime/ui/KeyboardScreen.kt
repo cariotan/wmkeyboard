@@ -32482,6 +32482,9 @@ internal fun KeyButton(
         contentAlignment = Alignment.Center,
     ) {
         KeyLabel(visual, settings, pressed)
+        if (key.action == KeyAction.Space && !LocalKeyboardPreviewHost.current) {
+            DeferredSpaceOutline(keyShape, kb.accent)
+        }
         // What this key does as a ?123 chord, while ?123 is held still (#754).
         ChordFaceLabel(key, visual.popupBackground ?: kb.popup, visual.popupText ?: kb.popupText)
         // The `&&` reaches [hasFlicks] on no key but one with arms; every other

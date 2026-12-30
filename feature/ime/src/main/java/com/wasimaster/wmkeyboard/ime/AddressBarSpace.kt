@@ -1,5 +1,17 @@
 package com.wasimaster.wmkeyboard.ime
 
+import androidx.compose.runtime.mutableStateOf
+
+/**
+ * Whether a deferred word space is currently held back waiting for the next
+ * key. The service updates it whenever [WMKeyboardService.deferredWordSpace]
+ * changes. A snapshot state rather than a [KeyboardUiState] field, so flipping
+ * it recomposes only the spacebar's outline, not the key grid.
+ */
+internal object DeferredSpaceIndicator {
+    val active = mutableStateOf(false)
+}
+
 /**
  * Whether a word picked in a field of [fieldKind] holds its space back for
  * whatever comes next (#679), with "Space after a pick in address bars waits"

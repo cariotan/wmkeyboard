@@ -4424,6 +4424,12 @@ open class WMKeyboardService : InputMethodService() {
      * same place.
      */
     private var deferredWordSpace = false
+        set(value) {
+            if (field != value) {
+                field = value
+                DeferredSpaceIndicator.active.value = value
+            }
+        }
 
     /**
      * The space [deferredWordSpace] holds was owed by a punctuation mark rather
@@ -14220,6 +14226,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        deferredWordSpace = false
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
         // has let go of them; the computer's keyboard box goes with it.
@@ -14449,6 +14456,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        DeferredSpaceIndicator.active.value = false
         OnyxInkLifecycle.suspendAll()
         DebugLog.i("ime", "service destroyed")
         hideGrace.cancel()
