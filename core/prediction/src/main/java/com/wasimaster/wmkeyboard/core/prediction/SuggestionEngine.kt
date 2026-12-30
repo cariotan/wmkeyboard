@@ -9513,24 +9513,99 @@ class SuggestionEngine(
     private fun hyphenReading(lower: String): Pair<String, Double>? {
         if (lower.length < HYPHEN_READING_MIN_LENGTH || lower.length > JOIN_MAX_LENGTH) return null
         if (!lower.all { WordContext.isWordChar(it) }) return null
-        val typed = dictionaryScore(lower)
+        val sources = walkSources()
+        val rawDictScores = HashMap<String, Double>()
+        val rankedDictScores = HashMap<String, Double>()
+        val userScores = HashMap<String, Double>()
+        for (src in sources) {
+            collectHyphenatedMatches(src.walker, lower) { compound, frequency ->
+                if (src.tier == FuzzyBeamSearch.Tier.DICTIONARY) {
+                    rawDictScores.merge(compound, src.rawScore(frequency), ::maxOf)
+                    rankedDictScores.merge(compound, src.rankScore(frequency), ::maxOf)
+                } else {
+                    userScores.merge(compound, src.rankScore(frequency), ::maxOf)
+                }
+            }
+        }
+        if (rawDictScores.isEmpty() && userScores.isEmpty()) return null
+        val typed = dictionaryScore(lower, sources)
+        val rankedTyped = if (typed == Double.NEGATIVE_INFINITY) Double.NEGATIVE_INFINITY else rankedDictionaryScore(lower, sources)
+        val shadowMargin = ln(HYPHEN_SHADOW_RATIO)
         var best: Pair<String, Double>? = null
-        for (at in 1 until lower.length) {
-            val compound = lower.substring(0, at) + '-' + lower.substring(at)
-            val score = dictionaryScore(compound)
-            if (score == Double.NEGATIVE_INFINITY || suppressed(compound)) continue
-            if (typed != Double.NEGATIVE_INFINITY && score - typed < ln(HYPHEN_SHADOW_RATIO)) continue
-            if (best == null || score > best.second) best = compound to score
+        val candidates = HashSet<String>(rawDictScores.size + userScores.size).apply {
+            addAll(rawDictScores.keys)
+            addAll(userScores.keys)
         }
-        // The ratio on the counts as stored; the strip's score on its own
-        // scale, the same distance from the typed spelling's as the counts put it.
-        val (compound, score) = best ?: return null
-        val shown = if (typed == Double.NEGATIVE_INFINITY) {
-            rankedDictionaryScore(compound)
-        } else {
-            rankedDictionaryScore(lower) + (score - typed)
+        for (compound in candidates) {
+            if (suppressed(compound)) continue
+            val rawDict = rawDictScores[compound] ?: Double.NEGATIVE_INFINITY
+            val rankedDict = rankedDictScores[compound] ?: Double.NEGATIVE_INFINITY
+            val userScore = userScores[compound] ?: Double.NEGATIVE_INFINITY
+            val shown = if (typed == Double.NEGATIVE_INFINITY) {
+                maxOf(rankedDict, userScore)
+            } else {
+                // The ratio on the counts as stored; the strip's score on its own
+                // scale, the same distance from the typed spelling's as the counts put it.
+                val dictShown = if (rawDict != Double.NEGATIVE_INFINITY && rawDict - typed >= shadowMargin) {
+                    rankedTyped + (rawDict - typed)
+                } else {
+                    Double.NEGATIVE_INFINITY
+                }
+                val userShown = if (
+                    userScore != Double.NEGATIVE_INFINITY &&
+                    (userLexicon.isAddedByHand(compound) ||
+                        systemDictionary.contains(compound) ||
+                        userScore - typed >= shadowMargin)
+                ) {
+                    userScore
+                } else {
+                    Double.NEGATIVE_INFINITY
+                }
+                maxOf(dictShown, userShown)
+            }
+            if (shown == Double.NEGATIVE_INFINITY) continue
+            if (best == null || shown > best.second) best = compound to shown
         }
-        return compound to shown
+        return best
+    }
+
+    /**
+     * Walks [walker] for every word whose letters equal [lower] once one or
+     * more internal hyphens are removed (`backtoback` → `back-to-back`,
+     * `wellpaid` → `well-paid`). Only follows `'-'` edges that exist in the
+     * trie, so multi-hyphen compounds are found without combinatorial splitting.
+     */
+    private fun collectHyphenatedMatches(
+        walker: TrieWalker,
+        lower: String,
+        onMatch: (word: String, frequency: Int) -> Unit,
+    ) {
+        val buf = StringBuilder(lower.length + MAX_COMPOUND_PARTS)
+        fun dfs(node: Int, index: Int, hasHyphen: Boolean, lastWasHyphen: Boolean) {
+            if (index == lower.length) {
+                if (hasHyphen && walker.isWord(node)) {
+                    val freq = walker.frequency(node)
+                    if (freq > 0) onMatch(buf.toString(), freq)
+                }
+                return
+            }
+            val ch = lower[index]
+            val next = walker.child(node, ch)
+            if (next >= 0) {
+                buf.append(ch)
+                dfs(next, index + 1, hasHyphen, lastWasHyphen = false)
+                buf.setLength(buf.length - 1)
+            }
+            if (index > 0 && !lastWasHyphen) {
+                val dash = walker.child(node, '-')
+                if (dash >= 0) {
+                    buf.append('-')
+                    dfs(dash, index, hasHyphen = true, lastWasHyphen = true)
+                    buf.setLength(buf.length - 1)
+                }
+            }
+        }
+        dfs(walker.root, 0, hasHyphen = false, lastWasHyphen = false)
     }
 
     /**

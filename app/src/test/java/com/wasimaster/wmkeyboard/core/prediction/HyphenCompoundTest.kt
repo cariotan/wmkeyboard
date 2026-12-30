@@ -35,6 +35,23 @@ class HyphenCompoundTest {
         assertTrue(strip.toString(), "well-paid" in strip)
     }
 
+    @Test fun aSavedMultiHyphenWordIsOfferedWhenTypedWithoutHyphens() {
+        val lexicon = UserLexicon(null).apply { addWord("back-to-back") }
+        val e = SuggestionEngine(
+            PackedTrie.of(listOf("back" to 500_000, "to" to 2_000_000)),
+            BengaliPhoneticIndex(emptyList()),
+            lexicon,
+        )
+        val strip = e.suggest("backtoback", previousWord = null)
+        assertTrue(strip.toString(), "back-to-back" in strip)
+    }
+
+    @Test fun aListedMultiHyphenWordIsOfferedWhenTypedWithoutHyphens() {
+        val strip = engine("back" to 500_000, "to" to 2_000_000, "back-to-back" to 250)
+            .suggest("backtoback", previousWord = null)
+        assertTrue(strip.toString(), "back-to-back" in strip)
+    }
+
     @Test fun aCommonFusedWordIsNotOfferedARareCompound() {
         val strip = engine("online" to 500_000, "on" to 9_000_000, "line" to 300_000, "on-line" to 900)
             .suggest("online", previousWord = null)
