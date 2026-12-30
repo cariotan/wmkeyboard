@@ -1,0 +1,42 @@
+package com.wasimaster.wmkeyboard.ime
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TypedSlotPolicyTest {
+
+    private val sentenceEnders = charArrayOf('.', '!', '?')
+
+    @Test
+    fun `uncomposedTypedBefore extracts single digits, numbers, and symbols`() {
+        assertEquals("5", uncomposedTypedBefore("5", sentenceEnders))
+        assertEquals("123", uncomposedTypedBefore("hello 123", sentenceEnders))
+        assertEquals("@", uncomposedTypedBefore("@", sentenceEnders))
+        assertEquals("#42", uncomposedTypedBefore("tag #42", sentenceEnders))
+        assertEquals("3.14", uncomposedTypedBefore("pi= 3.14", sentenceEnders))
+    }
+
+    @Test
+    fun `uncomposedTypedBefore ignores whitespace and sentence enders`() {
+        assertNull(uncomposedTypedBefore("", sentenceEnders))
+        assertNull(uncomposedTypedBefore("hello ", sentenceEnders))
+        assertNull(uncomposedTypedBefore("hello.", sentenceEnders))
+        assertNull(uncomposedTypedBefore("wow!", sentenceEnders))
+        assertNull(uncomposedTypedBefore("what?", sentenceEnders))
+    }
+
+    @Test
+    fun `insertTypedSlot keeps single letters, numbers, and symbols with no exceptions`() {
+        assertEquals(listOf("do", "d", "day"), insertTypedSlot(listOf("do", "day"), "d", skipTypedWord = false))
+        assertEquals(listOf("12345", "123", "12399"), insertTypedSlot(listOf("12345", "12399"), "123", skipTypedWord = false))
+        assertEquals(listOf("@"), insertTypedSlot(emptyList(), "@", skipTypedWord = false))
+        assertEquals(listOf("the", "5"), insertTypedSlot(listOf("the"), "5", skipTypedWord = false))
+    }
+
+    @Test
+    fun `insertTypedSlot respects skipTypedWord and avoids duplicates`() {
+        assertEquals(listOf("do", "day"), insertTypedSlot(listOf("do", "day"), "d", skipTypedWord = true))
+        assertEquals(listOf("Hello", "help"), insertTypedSlot(listOf("Hello", "help"), "hello", skipTypedWord = false))
+    }
+}

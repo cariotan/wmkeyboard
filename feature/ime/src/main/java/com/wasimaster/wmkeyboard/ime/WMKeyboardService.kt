@@ -1589,6 +1589,13 @@ open class WMKeyboardService : InputMethodService() {
     private var numberRun: String? = null
 
     /**
+     * The non-whitespace token right before the caret when nothing is
+     * composing (numbers, symbols, punctuation, etc.), so the suggestion
+     * strip keeps a slot for whatever the user typed without exceptions.
+     */
+    private var uncomposedTyped: String? = null
+
+    /**
      * Whether the caret was last seen right after a run of digits that has
      * not been remembered yet. Unlike [numberRun] it survives the key presses
      * that extend the run, so the space, enter or field change that ends it
@@ -2868,6 +2875,7 @@ open class WMKeyboardService : InputMethodService() {
             pendingKeyHint = null
             return
         }
+        uncomposedTyped = null
         composing.append(text)
         if (composingTouch.size == composing.length - text.length) {
             // A compound's hyphen is not a letter the touch model could have
@@ -12394,6 +12402,7 @@ open class WMKeyboardService : InputMethodService() {
         // The digits the strip was completing were in the old field.
         numberRun = null
         numberRunPending = false
+        uncomposedTyped = null
         // A new field is a fresh audience for the intent chips; a restart is
         // the same field talking, where a retired hint stays retired.
         if (!restarting) {
@@ -15368,6 +15377,7 @@ open class WMKeyboardService : InputMethodService() {
         // (#431); its echo re-reads them. A space or an enter ends the run of
         // digits, which is the moment it is worth remembering.
         numberRun = null
+        if (key.action != KeyAction.Text && !key.action.commitsNoText()) uncomposedTyped = null
         if (numberRunPending && (
                 key.action == KeyAction.Space || key.action == KeyAction.Enter ||
                     key.action == KeyAction.Newline || key.action == KeyAction.EditorAction
@@ -19925,6 +19935,12 @@ open class WMKeyboardService : InputMethodService() {
             // A letter in a field that composes nothing. Not a key that types
             // a whole text of its own.
             if (text.length <= 2) addMixedSpace(ic, state, text)
+            val digitKey = text.singleOrNull()?.let { it in '0'..'9' && fancyOutputStyle(state) == null } == true
+            val beforeDigit = if (digitKey && uncomposedTyped == null && !state.secureField) {
+                ic.getTextBeforeCursor(UNCOMPOSED_TYPED_MAX, 0)?.toString().orEmpty()
+            } else {
+                null
+            }
             commitTypedCharacter(ic, text)
             if (text.length == 1 && text[0] in '0'..'9' && !committedWord) {
                 looseDigit = LooseDigit(text[0], SystemClock.uptimeMillis())
@@ -20012,12 +20028,31 @@ open class WMKeyboardService : InputMethodService() {
                 previousWord = WordContext.SENTENCE_START
                 previousWord2 = null
                 previousWord3 = null
+                uncomposedTyped = null
                 // ...and the undo chip belongs to the sentence just closed.
                 clearUndoChip()
                 maybeAutoCapitalize()
                 showSentenceOpeners()
-            } else if (text.length == 1 && text[0] in state.settings.autoText.capitalizeSentenceMarks) {
-                maybeAutoCapitalize()
+            } else {
+                if (text.length == 1 && text[0] in state.settings.autoText.capitalizeSentenceMarks) {
+                    maybeAutoCapitalize()
+                }
+                if (autoSpace || text.isEmpty() || text.last().isWhitespace() ||
+                    state.secureField || state.composer.isConversion || state.composer.phoneticLanguage != null
+                ) {
+                    uncomposedTyped = null
+                } else {
+                    uncomposedTyped = if (digitKey) {
+                        val combined = if (beforeDigit != null) beforeDigit + text else (uncomposedTyped.orEmpty() + text)
+                        uncomposedTypedBefore(combined, SENTENCE_ENDERS)
+                    } else {
+                        uncomposedTypedBefore(ic.getTextBeforeCursor(UNCOMPOSED_TYPED_MAX + 1, 0), SENTENCE_ENDERS)
+                            ?: uncomposedTypedBefore(uncomposedTyped.orEmpty() + text, SENTENCE_ENDERS)
+                    }
+                    if (state.fieldKind != FieldKind.EMAIL && uncomposedTyped != null) {
+                        refreshSuggestions()
+                    }
+                }
             }
             // Email fields commit straight through (no composing buffer), so the
             // contact-email strip and a trigger's chips are refreshed off the
@@ -23799,6 +23834,7 @@ open class WMKeyboardService : InputMethodService() {
         resumedWord = null
         numberRun = null
         numberRunPending = false
+        uncomposedTyped = null
         caretSettleJob?.cancel()
         caretSettleJob = null
         // The caret settling right after a swipe is the commit's own echo:
@@ -24090,6 +24126,7 @@ open class WMKeyboardService : InputMethodService() {
             syncPreviousWordFromField(ic)
         }
         noteNumberRun(ic, cached)
+        noteUncomposedTyped(ic, cached)
         refreshSuggestions()
     }
 
@@ -24204,17 +24241,30 @@ open class WMKeyboardService : InputMethodService() {
      * pass, which is what it showed after digits before this existed. A cheap
      * scan of a capped list, so it runs inline.
      */
+    private fun noteUncomposedTyped(ic: InputConnection, before: CharSequence?) {
+        val state = _uiState.value
+        if (state.secureField || state.composer.isConversion || state.composer.phoneticLanguage != null) {
+            uncomposedTyped = null
+            return
+        }
+        val text = before ?: ic.getTextBeforeCursor(UNCOMPOSED_TYPED_MAX + 1, 0)
+        uncomposedTyped = uncomposedTypedBefore(text, SENTENCE_ENDERS)
+    }
+
     private fun publishTypedNumbers(digits: String): Boolean {
         val state = _uiState.value
         // In Klingon the number said in words leads, then the remembered ones.
         val spoken = if (klingonNumbersOn(state)) KlingonNumbers.spell(digits) else null
         val remembered = if (typedNumbersOn(state)) typedNumbers.complete(digits, NUMBER_SUGGESTION_LIMIT) else emptyList()
-        val numbers = listOfNotNull(spoken) + remembered
-        if (numbers.isEmpty()) return false
+        val base = listOfNotNull(spoken) + remembered
+        if (base.isEmpty()) return false
+        val skip = state.settings.suggestionStrip.skipTypedWord || state.secureField
+        val numbers = insertTypedSlot(base, digits, skipTypedWord = skip, ignoreCase = false)
         suggestionJob?.cancel()
         _uiState.update {
             it.copy(
                 suggestions = numbers,
+                stripTyped = digits.takeIf { !skip },
                 phoneticCandidates = emptyList(),
                 emojiSuggestions = emptyList(),
                 punctuationSuggestions = emptyList(),
@@ -30335,6 +30385,7 @@ open class WMKeyboardService : InputMethodService() {
         revision = null
         numberRun = null
         numberRunPending = false
+        uncomposedTyped = null
         emailFieldText = null
         clearLearnOffer()
         clearSwapOffer()
@@ -39280,22 +39331,15 @@ open class WMKeyboardService : InputMethodService() {
                 // one in the field, not the keys: a chip reading ㄱㅣㆍ for 가
                 // would commit the jamo when tapped (#598).
                 val typedWord = if (state.composer.isTransliterating) state.composer.composeBuffer(typed) else typed
-                // A browser's address bar too: it gets word candidates like any
-                // search box, and without its slot a finished "cooperate" was
-                // the one word missing from them.
-                // A lone letter that is no word ("d") is what a space writes
-                // anyway, so it does not cost a slot; "a" and "I" keep theirs.
-                val keepTyped = !skipTyped && typedWord.isNotEmpty() && typedWord[0].isLetterOrDigit() &&
-                    (typedWord.length > 1 || engine.isKnownWord(typedWord)) &&
+                // Keep a slot for whatever the user typed with no exceptions
+                // (single letters, numbers, symbols, unknown words, etc.),
+                // unless they explicitly enabled skipTypedWord.
+                val slotTyped = if (typed.isNotEmpty()) typedWord else uncomposedTyped.orEmpty()
+                val keepTyped = !state.settings.suggestionStrip.skipTypedWord && slotTyped.isNotEmpty() &&
                     state.composer.phoneticLanguage == null && completing == null &&
-                    (state.allowsTypingIntelligence || (state.fieldKind == FieldKind.URI && !state.secureField))
+                    !state.secureField
                 fun withTyped(list: List<String>): List<String> =
-                    if (keepTyped && list.none { it.equals(typedWord, ignoreCase = true) }) {
-                        val at = minOf(1, list.size)
-                        list.take(at) + typedWord + list.drop(at)
-                    } else {
-                        list
-                    }
+                    insertTypedSlot(list, slotTyped, skipTypedWord = !keepTyped)
                 // Deliberately unfiltered: commitResolution below reads this,
                 // and on a Bengali or ambiguous board its first entry is what a
                 // space commits. Dropping the typed word from *that* would make
@@ -39614,8 +39658,13 @@ open class WMKeyboardService : InputMethodService() {
             // openers, which rest behind the toolbar like the ones at the start
             // of the field (#889). Not with an emoji kept for another tap: it
             // stands alone in the field when it took the only word's place.
-            val openers = typed.isEmpty() && previousWord == WordContext.SENTENCE_START && again.isEmpty()
-            val stripTyped = typed.takeIf { it.isNotEmpty() && !state.composer.isTransliterating }
+            val openers = typed.isEmpty() && uncomposedTyped == null &&
+                previousWord == WordContext.SENTENCE_START && again.isEmpty()
+            val stripTyped = when {
+                typed.isNotEmpty() && !state.composer.isTransliterating -> typed
+                typed.isEmpty() -> uncomposedTyped
+                else -> null
+            }
             // Which of the words nothing knows (#1098). Between words the
             // strip predicts from what it has learned, so there is nothing
             // to mark; and on a board that reads the keys into another
@@ -40413,6 +40462,7 @@ open class WMKeyboardService : InputMethodService() {
                 )
         ) {
             numberRun = null
+            uncomposedTyped = null
             if (TypedNumbers.runBefore(ic.getTextBeforeCursor(NUMBER_RUN_LOOKBEHIND, 0)) != digitRun) return
             ic.beginBatchEdit()
             ic.deleteSurroundingText(digitRun.length, 0)
@@ -40422,7 +40472,15 @@ open class WMKeyboardService : InputMethodService() {
             lastRevertible = null
             clearSwapOffer()
             _uiState.update {
-                it.copy(suggestions = emptyList(), octopus = emptyMap(), emojiSuggestions = emptyList())
+                it.copy(suggestions = emptyList(), octopus = emptyMap(), emojiSuggestions = emptyList(), stripTyped = null)
+            }
+            return
+        }
+        if (composing.isEmpty() && caretWord == null && uncomposedTyped != null && suggestion == uncomposedTyped) {
+            uncomposedTyped = null
+            numberRun = null
+            _uiState.update {
+                it.copy(suggestions = emptyList(), octopus = emptyMap(), emojiSuggestions = emptyList(), stripTyped = null)
             }
             return
         }
