@@ -134,4 +134,19 @@ class AddressBarSpaceTest {
         assertFalse(shouldDeferPickSpace(pickSpaceWaitsHere = true, after = "("))
         assertFalse(shouldDeferPickSpace(pickSpaceWaitsHere = false, after = ""))
     }
+
+    @Test
+    fun `punctuation space does not wait when a non-whitespace character follows except pair closers`() {
+        assertTrue(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = null))
+        assertTrue(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = ""))
+        assertTrue(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = "\n"))
+        assertTrue(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = " "))
+        assertFalse(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = "w"))
+        assertFalse(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = "1"))
+        assertFalse(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = "("))
+        assertTrue(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = ")"))
+        assertTrue(shouldDeferPunctuationSpace(spaceWaitsHere = true, after = "\""))
+        assertFalse(shouldDeferPunctuationSpace(spaceWaitsHere = false, after = ""))
+        assertFalse(shouldDeferPunctuationSpace(spaceWaitsHere = false, after = "w"))
+    }
 }

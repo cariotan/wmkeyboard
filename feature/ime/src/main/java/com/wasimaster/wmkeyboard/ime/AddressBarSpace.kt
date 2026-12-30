@@ -63,6 +63,18 @@ internal fun shouldDeferPickSpace(pickSpaceWaitsHere: Boolean, after: CharSequen
     pickSpaceWaitsHere && !hasCharacterAfterCaret(after)
 
 /**
+ * Whether an auto-space after a punctuation mark should wait for the next key
+ * under [spaceWaitsHere] given the text [after] the caret: when a
+ * non-whitespace character already sits right after the caret (such as typing
+ * `,` or `.` in `hello|world`), the space goes in immediately so the mark does
+ * not stay glued to what follows, unless [closesUpAhead] applies (e.g.
+ * `(hello|)`), which stays deferred so the closing bracket or quote isn't
+ * pushed away.
+ */
+internal fun shouldDeferPunctuationSpace(spaceWaitsHere: Boolean, after: CharSequence?): Boolean =
+    spaceWaitsHere && (!hasCharacterAfterCaret(after) || closesUpAhead(after))
+
+/**
  * Whether a manual Space press holds its space back for the next key when
  * "Wait for the next key before a space" is on: only for an ordinary ASCII
  * space when no space is already waiting (a second press inserts the space),

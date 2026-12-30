@@ -210,6 +210,23 @@ class NotesCaptureSettingsTest {
     }
 
     @Test
+    fun `punctuation before existing text inserts space immediately under wait for next key`() {
+        val (service, _) = setupNotes(
+            kbSettings = settings(twoThumb = false).copy(
+                suggestionStrip = SuggestionStripSettings(spaceWaitsForNextKey = true),
+                autoText = AutoTextSettings(spaceAfterPunctuation = true),
+            ),
+            body = "helloworld",
+        )
+
+        service.onCaptureCaretTap(5)
+        service.typeChars(",")
+
+        assertEquals("hello, world", service.uiState.value.notes.editing?.bodyDraft)
+        assertFalse(DeferredSpaceIndicator.active.value)
+    }
+
+    @Test
     fun `picking an unknown word in notes auto adds it and offers undo chip`() {
         val (service, lexicon) = setupNotes()
 

@@ -20232,6 +20232,7 @@ open class WMKeyboardService : InputMethodService() {
     private fun insertPunctuationSpace(ic: InputConnection) {
         deferredSpaceAfterNumber = false
         if (stepOverFollowingSpace(ic)) return
+        val after = ic.getTextAfterCursor(1, 0)
         // A web editor's space after the caret is never stepped over (#760),
         // and typing another in front of it gave "example,  of" for a comma
         // added in the middle of a sentence in a browser (#1728). The space is
@@ -20239,7 +20240,7 @@ open class WMKeyboardService : InputMethodService() {
         // there (#955): the field keeps its one gap, and where that space is
         // Gmail's Smart Compose suggestion rather than text, the word typed
         // next still gets its space.
-        if (isWebEditField() && spacedAfterCaret(ic.getTextAfterCursor(1, 0))) {
+        if (isWebEditField() && spacedAfterCaret(after)) {
             deferredWordSpace = true
             deferredSpaceAfterMark = true
             // A space press straight after is habit, and is spent on that gap.
@@ -20247,20 +20248,23 @@ open class WMKeyboardService : InputMethodService() {
             armRevertGuard()
             return
         }
-        // "Wait for the next key before a space" (#1682) holds this one back
-        // too, so a message that ends in a full stop ends there. A space press
-        // is then the space itself, as it is after a picked word.
-        if (_uiState.value.spaceWaitsHere()) {
+        // A mark typed inside a pair, `(;⌶)` or `";⌶"`, with the closer
+        // straight after the caret: the space waits for the next letter
+        // (#679), so the pair stays `(;)` until words follow, and `(a; b)`
+        // still gets it. A closer typed next steps over and drops it.
+        if (closesUpAhead(after)) {
             deferredWordSpace = true
             deferredSpaceAfterMark = true
             armRevertGuard()
             return
         }
-        // A mark typed inside a pair, `(;⌶)` or `";⌶"`, with the closer
-        // straight after the caret: the space waits for the next letter
-        // (#679), so the pair stays `(;)` until words follow, and `(a; b)`
-        // still gets it. A closer typed next steps over and drops it.
-        if (closesUpAhead(ic.getTextAfterCursor(1, 0))) {
+        // "Wait for the next key before a space" (#1682) holds this one back
+        // too, so a message that ends in a full stop ends there. A space press
+        // is then the space itself, as it is after a picked word. When a
+        // non-whitespace character already stands directly after the caret
+        // (e.g. `hello|world`), the space goes in immediately so the mark does
+        // not stay glued to what follows.
+        if (shouldDeferPunctuationSpace(_uiState.value.spaceWaitsHere(), after)) {
             deferredWordSpace = true
             deferredSpaceAfterMark = true
             armRevertGuard()
