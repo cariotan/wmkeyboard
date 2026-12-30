@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.Redo
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.Undo
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Add
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Check
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,11 +51,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wasimaster.wmkeyboard.BuildConfig
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.DensityScaled
+import com.wasimaster.wmkeyboard.core.ui.ScalablePreview
 import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.layout.Key
 import com.wasimaster.wmkeyboard.core.layout.KeyAction
+import com.wasimaster.wmkeyboard.core.layout.KeyFile
 import com.wasimaster.wmkeyboard.core.layout.KeyboardLayout
 import com.wasimaster.wmkeyboard.core.layout.LayerSpec
 import com.wasimaster.wmkeyboard.core.layout.LayoutAppearance
@@ -264,6 +274,8 @@ internal fun PanelLayoutEditorScreen(
     val isCustom = stored.any { it.panel == kind }
 
     var selection by remember(kind) { mutableStateOf<KeyRef?>(null) }
+    var multi by remember(kind) { mutableStateOf<Set<KeyRef>?>(null) }
+    var message by remember(kind) { mutableStateOf<String?>(null) }
     var actualSize by rememberSaveable(kind) { mutableStateOf(false) }
     var confirmReset by remember(kind) { mutableStateOf(false) }
 
@@ -308,6 +320,74 @@ internal fun PanelLayoutEditorScreen(
         panelPreview(kind, spec.grid, spec.appearance, keyHeightDp, actualSize, themeId = spec.grid.themeId)
     }
 
+    val imeUp = imeShownNow()
+    val previewScale = rememberPreviewScale(PreviewScaleSlot.LAYOUT_EDITOR)
+    RegisterPinned {
+        val gridScroll = rememberScrollState()
+        val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+        val ceiling = screenHeightDp * ActualSizePreviewShare
+        val imeCeiling = (screenHeightDp * ImePreviewShare).coerceIn(96.dp, 200.dp)
+        val maxPreviewHeight = when {
+            imeUp -> imeCeiling
+            actualSize -> ceiling
+            else -> null
+        }
+        ScalablePreview(
+            scale = previewScale.floatValue,
+            onScale = { previewScale.floatValue = it },
+            onScaleSettled = {
+                previewScale.floatValue = it
+                storePreviewScale(context, PreviewScaleSlot.LAYOUT_EDITOR, it)
+            },
+        ) {
+            Box(
+                modifier = if (maxPreviewHeight != null) {
+                    Modifier.heightIn(max = maxPreviewHeight).verticalScroll(gridScroll)
+                } else {
+                    Modifier
+                },
+            ) {
+                DensityScaled(previewScale.floatValue) {
+                    EditorGrid(
+                        layout = compiled,
+                        settings = settings,
+                        selection = selection,
+                        showShift = false,
+                        actualSize = actualSize,
+                        onSelect = { ref ->
+                            stepPushed = false
+                            val picked = multi
+                            if (picked != null) {
+                                if (ref.col >= 0) {
+                                    multi = if (ref in picked) picked - ref else picked + ref
+                                }
+                            } else {
+                                selection = ref
+                            }
+                        },
+                        rowHeightsDp = previewHeightsDp,
+                        // A drop is one edit and one undo step, through the same guarded move
+                        // the sheet's arrows use.
+                        onKeyDragged = { from, to ->
+                            val run = multi?.let { runContaining(it, from) }
+                            val gap = if (to.row == from.row && to.col >= from.col) to.col + 1 else to.col
+                            val runTarget = run?.let { runDropTarget(it, KeyRef(to.row, gap)) }
+                            if (run != null && runTarget != null) {
+                                editGrid { it.copy(rows = moveRunIn(it.rows, run, runTarget)) }
+                                multi = run.movedTo(runTarget).toSet()
+                            } else {
+                                editGrid { it.copy(rows = moveKeyIn(it.rows, from, to)) }
+                                if (multi == null) selection = to else multi = setOf(to)
+                            }
+                            stepPushed = false
+                        },
+                        multiSelection = multi.orEmpty(),
+                    )
+                }
+            }
+        }
+    }
+
     SectionHeaderPublic(
         stringResource(panelTitleRes(kind)),
         info = stringResource(R.string.panel_layout_editor_caption),
@@ -324,6 +404,8 @@ internal fun PanelLayoutEditorScreen(
                 undo = undo.dropLast(1)
                 redo = redo + spec
                 stepPushed = false
+                selection = null
+                multi = null
                 save(previous)
             },
         ) {
@@ -336,11 +418,32 @@ internal fun PanelLayoutEditorScreen(
                 redo = redo.dropLast(1)
                 undo = undo + spec
                 stepPushed = false
+                selection = null
+                multi = null
                 save(next)
             },
         ) {
             Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = stringResource(R.string.layout_editor_redo_desc))
         }
+        Spacer(Modifier.width(8.dp))
+        FilterChip(
+            selected = multi != null,
+            onClick = {
+                stepPushed = false
+                if (multi == null) {
+                    multi = setOfNotNull(selection?.takeIf { it.col >= 0 })
+                    selection = null
+                } else {
+                    multi = null
+                }
+            },
+            label = { Text(stringResource(R.string.layout_editor_multi_chip)) },
+            leadingIcon = if (multi != null) {
+                { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            } else {
+                null
+            },
+        )
         Spacer(Modifier.weight(1f))
         Text(
             stringResource(R.string.layout_editor_autosave_label),
@@ -349,33 +452,23 @@ internal fun PanelLayoutEditorScreen(
         )
     }
 
-    EditorGrid(
-        layout = compiled,
-        settings = settings,
-        selection = selection,
-        showShift = false,
-        actualSize = actualSize,
-        onSelect = { ref ->
-            selection = ref
-            stepPushed = false
-        },
-        rowHeightsDp = previewHeightsDp,
-        // A drop is one edit and one undo step, through the same guarded move
-        // the sheet's arrows use.
-        onKeyDragged = { from, to ->
-            editGrid { it.copy(rows = moveKeyIn(it.rows, from, to)) }
-            selection = to
-            stepPushed = false
-        },
-    )
+    if (multi?.isEmpty() == true) {
+        CaptionText(stringResource(R.string.layout_editor_multi_caption))
+    } else if (multi == null && selection == null) {
+        CaptionText(stringResource(R.string.layout_editor_drag_caption))
+    }
 
-    if (selection == null) CaptionText(stringResource(R.string.layout_editor_drag_caption))
+    message?.let { CaptionText(it) }
 
     PanelEditorBody(
         kind = kind,
         grid = spec.grid,
         selection = selection,
         onSelectionChange = { selection = it },
+        multi = multi,
+        onMultiChange = { multi = it },
+        onStepDone = { stepPushed = false },
+        onMessage = { message = it },
         actualSize = actualSize,
         onActualSizeChange = { actualSize = it },
         editGrid = ::editGrid,
@@ -443,6 +536,7 @@ internal fun PanelLayoutEditorScreen(
                     onClick = {
                         confirmReset = false
                         selection = null
+                        multi = null
                         undo = emptyList()
                         redo = emptyList()
                         scope.launch { repository.resetPanelLayout(kind) }
@@ -547,6 +641,11 @@ internal fun PanelEditorBody(
     popups: Boolean = false,
     /** Takes the focus to the field a new alternate is typed in. */
     addAlternateFocus: FocusRequester = remember { FocusRequester() },
+    /** Multi-selected keys, or null while editing one key at a time. */
+    multi: Set<KeyRef>? = null,
+    onMultiChange: (Set<KeyRef>?) -> Unit = {},
+    onStepDone: () -> Unit = {},
+    onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val rows = grid.rows
@@ -566,6 +665,85 @@ internal fun PanelEditorBody(
             if (rowIndex in list.indices) list[rowIndex] = value
             ls.copy(rowHeights = if (list.all { it == 1f }) null else list.toList())
         }
+    }
+
+    val keyClipLabel = stringResource(R.string.layout_editor_key_clip_label)
+    val copyFailed = stringResource(R.string.layout_editor_copy_layer_error)
+    val pasteKeysWrong = stringResource(R.string.layout_editor_paste_keys_wrong_clip_error)
+
+    val picked = multi?.filterTo(HashSet()) { rows.getOrNull(it.row)?.getOrNull(it.col) != null }
+    if (!picked.isNullOrEmpty()) {
+        val order = picked.sortedWith(compareBy({ it.row }, { it.col }))
+        val pickedKeys = order.map { rows[it.row][it.col] }
+        val run = runOf(picked)
+        fun moveRun(target: KeyRef) {
+            val r = run ?: return
+            editRows { moveRunIn(it, r, target) }
+            onStepDone()
+            onMultiChange(r.movedTo(target).toSet())
+        }
+        MultiKeySection(
+            keys = pickedKeys,
+            canMoveLeft = run != null && run.start > 0,
+            canMoveRight = run != null && run.start + run.len < rows[run.row].size,
+            canMoveUp = run != null && run.row > 0,
+            canMoveDown = run != null && run.row < rows.lastIndex,
+            onMove = { delta -> run?.let { moveRun(KeyRef(it.row, it.start + delta)) } },
+            onMoveRow = { delta ->
+                run?.let { r ->
+                    val toRow = r.row + delta
+                    if (toRow in rows.indices) moveRun(KeyRef(toRow, r.start.coerceAtMost(rows[toRow].size)))
+                }
+            },
+            onCopy = {
+                val text = KeyFile.encode(pickedKeys, BuildConfig.VERSION_CODE)
+                onMessage(
+                    if (putOnClipboard(context, keyClipLabel, text)) {
+                        context.resources.safeQuantityString(R.plurals.layout_editor_copy_keys_done, pickedKeys.size, pickedKeys.size)
+                    } else {
+                        copyFailed
+                    },
+                )
+            },
+            onPaste = {
+                val pasted = clipboardText(context)?.let { KeyFile.decode(it) }
+                if (pasted == null) {
+                    onMessage(pasteKeysWrong)
+                } else {
+                    val last = order.last()
+                    editRows { r ->
+                        r.mapIndexed { i, row ->
+                            if (i != last.row) row else row.take(last.col + 1) + pasted + row.drop(last.col + 1)
+                        }
+                    }
+                    onStepDone()
+                    onMultiChange(pasted.indices.mapTo(HashSet()) { KeyRef(last.row, last.col + 1 + it) })
+                }
+            },
+            onSwap = order.takeIf { it.size == 2 }?.let { (a, b) ->
+                {
+                    editRows { swapKeysIn(it, a, b) }
+                    onStepDone()
+                }
+            },
+            onDelete = {
+                editRows { r ->
+                    r.mapIndexed { i, row -> row.filterIndexed { c, _ -> KeyRef(i, c) !in picked } }
+                }
+                onStepDone()
+                onMultiChange(emptySet())
+            },
+            onDone = { onMultiChange(null) },
+            onChange = { change ->
+                editGridCoalesced { ls ->
+                    ls.copy(
+                        rows = ls.rows.mapIndexed { r, row ->
+                            row.mapIndexed { c, k -> if (KeyRef(r, c) in picked) change(k) else k }
+                        },
+                    )
+                }
+            },
+        )
     }
 
     // The selected key first, then its row (issue #769): on the page under

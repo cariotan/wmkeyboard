@@ -2223,7 +2223,14 @@ internal fun rowMoveTarget(rows: List<List<Key>>, from: KeyRef, delta: Int): Key
  * user's real key height. Past this it scrolls inside itself, so a tall key
  * height cannot leave the controls below it off screen.
  */
-private const val ActualSizePreviewShare = 0.55f
+internal const val ActualSizePreviewShare = 0.55f
+
+/**
+ * How much of the window the pinned preview may take while the keyboard is up.
+ * Keeps the preview visible while typing without pushing focused fields behind
+ * the IME.
+ */
+internal const val ImePreviewShare = 0.24f
 
 /**
  * Undo holds whole layouts rather than diffs. A layout is a few kB of data
@@ -2375,7 +2382,7 @@ internal fun KeyLayoutEditorScreen(
     var previewAs by rememberSaveable(layoutId, stateSaver = PreviewAsSaver) { mutableStateOf(EditorPreviewAs()) }
     // Several keys picked at once (issue #769), in the grid's own coordinates;
     // null while the grid picks one key at a time.
-    var multi by remember(layoutId, layer, pageKey) { mutableStateOf<Set<KeyRef>?>(null) }
+    var multi by remember(layoutId, layer, pageKey, panelTab) { mutableStateOf<Set<KeyRef>?>(null) }
     // Where the selection goes once an edit that moves the selected keys comes
     // back from the store (issue #769). Moved at once, the selection pointed at
     // the moved key's new seat while the grid on screen still had its
@@ -2455,6 +2462,7 @@ internal fun KeyLayoutEditorScreen(
      */
     fun forgetPicks() {
         selection = null
+        panelSelection = null
         multi = null
         extraSel = null
         pendingSelect = null
@@ -2907,30 +2915,30 @@ internal fun KeyLayoutEditorScreen(
         }
         // Several keys at once (issue #769): to move them together, or to
         // set the same size or corner hint on all of them in one go.
-        if (panelKind == null) {
-            Spacer(Modifier.width(8.dp))
-            FilterChip(
-                selected = multi != null,
-                onClick = {
-                    stepPushed = false
-                    pendingSelect = null
-                    popups = false
-                    if (multi == null) {
-                        multi = setOfNotNull(selection?.takeIf { it.col >= 0 })
-                        selection = null
-                        extraSel = null
-                    } else {
-                        multi = null
-                    }
-                },
-                label = { Text(stringResource(R.string.layout_editor_multi_chip)) },
-                leadingIcon = if (multi != null) {
-                    { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+        Spacer(Modifier.width(8.dp))
+        FilterChip(
+            selected = multi != null,
+            onClick = {
+                stepPushed = false
+                pendingSelect = null
+                popups = false
+                if (multi == null) {
+                    val currentSel = if (panelKind != null) panelSelection else selection
+                    multi = setOfNotNull(currentSel?.takeIf { it.col >= 0 })
+                    selection = null
+                    panelSelection = null
+                    extraSel = null
                 } else {
-                    null
-                },
-            )
-        }
+                    multi = null
+                }
+            },
+            label = { Text(stringResource(R.string.layout_editor_multi_chip)) },
+            leadingIcon = if (multi != null) {
+                { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            } else {
+                null
+            },
+        )
         Spacer(Modifier.weight(1f))
         Text(
             stringResource(R.string.layout_editor_autosave_label),
@@ -3037,15 +3045,32 @@ internal fun KeyLayoutEditorScreen(
             }
         } else {
             val shared = requireNotNull(sharedPanelGrid)
-            edit { spec ->
-                val base = spec.panelLayer(kind) ?: shared
-                spec.copy(
-                    layers = spec.layers +
-                        (kind.layerKey to base.copy(rows = moveKeyIn(base.rows, fromCell, toCell))),
-                )
+            val run = multi?.let { runContaining(it, fromCell) }
+            val gap = if (toCell.row == fromCell.row && toCell.col >= fromCell.col) toCell.col + 1 else toCell.col
+            val runTarget = run?.let { runDropTarget(it, KeyRef(toCell.row, gap)) }
+            if (run != null && runTarget != null) {
+                edit { spec ->
+                    val base = spec.panelLayer(kind) ?: shared
+                    spec.copy(
+                        layers = spec.layers +
+                            (kind.layerKey to base.copy(rows = moveRunIn(base.rows, run, runTarget))),
+                    )
+                }
+                stepPushed = false
+                selectAfterEdit { multi = run.movedTo(runTarget).toSet() }
+            } else {
+                edit { spec ->
+                    val base = spec.panelLayer(kind) ?: shared
+                    spec.copy(
+                        layers = spec.layers +
+                            (kind.layerKey to base.copy(rows = moveKeyIn(base.rows, fromCell, toCell))),
+                    )
+                }
+                stepPushed = false
+                selectAfterEdit {
+                    if (multi == null) panelSelection = toCell else multi = setOf(toCell)
+                }
             }
-            stepPushed = false
-            selectAfterEdit { panelSelection = toCell }
         }
     }
 
@@ -3069,7 +3094,7 @@ internal fun KeyLayoutEditorScreen(
     val previewScale = rememberPreviewScale(PreviewScaleSlot.LAYOUT_EDITOR)
     // The heading scrolls away over the pinned grid; see RegisterHidingHeader.
     RegisterHidingHeader()
-    if (!imeUp) RegisterPinned {
+    RegisterPinned {
         Column {
             val onPopups: (Boolean) -> Unit = { on ->
                 popups = on
@@ -3104,7 +3129,14 @@ internal fun KeyLayoutEditorScreen(
             Spacer(Modifier.height((CompactChipTouch - CompactChipHeight) / 2))
             val gridScroll = rememberScrollState()
             val fillRows = settings.watch { it.layoutBehavior.fillRows }
-            val ceiling = LocalConfiguration.current.screenHeightDp.dp * ActualSizePreviewShare
+            val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+            val ceiling = screenHeightDp * ActualSizePreviewShare
+            val imeCeiling = (screenHeightDp * ImePreviewShare).coerceIn(96.dp, 200.dp)
+            val maxPreviewHeight = when {
+                imeUp -> imeCeiling
+                actualSize -> ceiling
+                else -> null
+            }
             // Grips under the grid's corners make it, keys, labels and all,
             // smaller (#967): laid out at a smaller density, so a key's drag
             // and the cells it reads back stay in one set of coordinates.
@@ -3117,8 +3149,8 @@ internal fun KeyLayoutEditorScreen(
                 },
             ) {
                 Box(
-                    modifier = if (actualSize) {
-                        Modifier.heightIn(max = ceiling).verticalScroll(gridScroll)
+                    modifier = if (maxPreviewHeight != null) {
+                        Modifier.heightIn(max = maxPreviewHeight).verticalScroll(gridScroll)
                     } else {
                         Modifier
                     },
@@ -3140,7 +3172,14 @@ internal fun KeyLayoutEditorScreen(
                                     extraSel = null
                                     selection = null
                                 } else if (panelKind != null) {
-                                    panelSelection = cell
+                                    val picked = multi
+                                    if (picked != null) {
+                                        if (cell.col >= 0) {
+                                            multi = if (cell in picked) picked - cell else picked + cell
+                                        }
+                                    } else {
+                                        panelSelection = cell
+                                    }
                                 } else {
                                     val (extra, main) = fromDisplay(cell)
                                     val picked = multi
@@ -3180,7 +3219,7 @@ internal fun KeyLayoutEditorScreen(
                             multiSelection = if (panelKind == null) {
                                 multi.orEmpty().mapTo(HashSet()) { KeyRef(it.row + topOffset, it.col) }
                             } else {
-                                emptySet()
+                                multi.orEmpty()
                             },
                         )
                     }
@@ -3206,6 +3245,10 @@ internal fun KeyLayoutEditorScreen(
             grid = requireNotNull(panelGrid),
             selection = panelSelection,
             onSelectionChange = { panelSelection = it },
+            multi = multi,
+            onMultiChange = { multi = it },
+            onStepDone = { stepPushed = false },
+            onMessage = { message = it },
             actualSize = actualSize,
             onActualSizeChange = { actualSize = it },
             editGrid = { transform ->
@@ -3229,6 +3272,7 @@ internal fun KeyLayoutEditorScreen(
                 ) {
                     edit { spec -> spec.copy(layers = spec.layers - panelKind.layerKey) }
                     panelSelection = null
+                    multi = null
                 }
             },
         )
@@ -4741,7 +4785,7 @@ private fun PanelCopyRow(panelName: String, kind: PanelKind, grid: LayerSpec, on
     }
 }
 
-private fun putOnClipboard(context: Context, label: String, text: String): Boolean = runCatching {
+internal fun putOnClipboard(context: Context, label: String, text: String): Boolean = runCatching {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     manager.setPrimaryClip(ClipData.newPlainText(label, text))
 }.isSuccess
@@ -4755,7 +4799,7 @@ private fun putOnClipboard(context: Context, label: String, text: String): Boole
  * with a megabyte of markup. No real grid is within two orders of magnitude
  * of the cap.
  */
-private fun clipboardText(context: Context): String? = runCatching {
+internal fun clipboardText(context: Context): String? = runCatching {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val clip = manager.primaryClip ?: return null
     (0 until clip.itemCount)
@@ -7771,7 +7815,7 @@ internal fun KeyEditTitle(title: String, onDismiss: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MultiKeySection(
+internal fun MultiKeySection(
     keys: List<Key>,
     canMoveLeft: Boolean,
     canMoveRight: Boolean,
@@ -10371,7 +10415,7 @@ internal fun InputMethodPickerDialog(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun imeShownNow(): Boolean {
+internal fun imeShownNow(): Boolean {
     val composeSays = WindowInsets.isImeVisible
     if (!composeSays) return false
     val window = androidx.core.view.ViewCompat.getRootWindowInsets(LocalView.current) ?: return true
