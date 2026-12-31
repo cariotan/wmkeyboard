@@ -2778,6 +2778,17 @@ data class ToolbarBehavior(
      * always did; otherwise [SecondToolbarHeightRange].
      */
     val secondRowHeightDp: Int = 0,
+    /**
+     * A third row of tools, dedicated to text editing by default: cursor moves,
+     * selection, clipboard, delete and new line, always in reach without
+     * switching to the text-editing panel. Off by default; sits at
+     * [BarRow.THIRD_TOOLBAR] in [KeyboardSettings.barOrder].
+     */
+    val thirdRow: Boolean = false,
+    /** The third row's tools, in the order it draws them. */
+    val thirdRowTools: List<ToolKey> = DefaultThirdRowTools.toolKeys(),
+    /** The third row's own height in dp, padding aside; 0 follows the toolbar's. */
+    val thirdRowHeightDp: Int = 0,
     /** The alarm, special-day, clock and to-do icons at the toolbar's far end (#1453). */
     val statusIcons: StatusIconSettings = StatusIconSettings(),
 )
@@ -2790,6 +2801,20 @@ data class ToolbarBehavior(
 val DefaultSecondRowTools: List<ToolbarTool> = listOf(
     ToolbarTool.SELECT_ALL, ToolbarTool.CUT, ToolbarTool.COPY, ToolbarTool.PASTE,
     ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END, ToolbarTool.UNDO, ToolbarTool.REDO,
+)
+
+/**
+ * What the third toolbar holds by default: a full text-editing strip so
+ * cursor navigation, selection, copy/paste, delete and new line are one tap
+ * away without opening the text-editing panel.
+ */
+val DefaultThirdRowTools: List<ToolbarTool> = listOf(
+    ToolbarTool.CURSOR_DOC_START, ToolbarTool.CURSOR_DOC_END,
+    ToolbarTool.CURSOR_LEFT, ToolbarTool.CURSOR_RIGHT,
+    ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
+    ToolbarTool.SELECT_MODE, ToolbarTool.SELECT_ALL,
+    ToolbarTool.COPY, ToolbarTool.PASTE,
+    ToolbarTool.DELETE, ToolbarTool.NEW_LINE,
 )
 
 /**
@@ -15762,6 +15787,9 @@ class SettingsRepository(private val context: Context) {
         private val TOOLBAR_SECOND_ROW = booleanPreferencesKey("toolbar_second_row")
         private val TOOLBAR_SECOND_ROW_TOOLS = stringPreferencesKey("toolbar_second_row_tools")
         private val TOOLBAR_SECOND_ROW_HEIGHT = intPreferencesKey("toolbar_second_row_height")
+        private val TOOLBAR_THIRD_ROW = booleanPreferencesKey("toolbar_third_row")
+        private val TOOLBAR_THIRD_ROW_TOOLS = stringPreferencesKey("toolbar_third_row_tools")
+        private val TOOLBAR_THIRD_ROW_HEIGHT = intPreferencesKey("toolbar_third_row_height")
         private val THEMES_PANEL_BUILTINS = stringSetPreferencesKey("themes_panel_builtins")
         private val COMMA_AS_EMOJI = booleanPreferencesKey("comma_as_emoji")
         private val SWAP_COMMA_GLOBE = booleanPreferencesKey("swap_comma_globe")
@@ -18872,6 +18900,10 @@ class SettingsRepository(private val context: Context) {
             secondRowTools = p[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeyList)
                 ?: defaults.toolbarBehavior.secondRowTools,
             secondRowHeightDp = p[TOOLBAR_SECOND_ROW_HEIGHT] ?: defaults.toolbarBehavior.secondRowHeightDp,
+            thirdRow = p[TOOLBAR_THIRD_ROW] ?: defaults.toolbarBehavior.thirdRow,
+            thirdRowTools = p[TOOLBAR_THIRD_ROW_TOOLS]?.let(::decodeToolKeyList)
+                ?: defaults.toolbarBehavior.thirdRowTools,
+            thirdRowHeightDp = p[TOOLBAR_THIRD_ROW_HEIGHT] ?: defaults.toolbarBehavior.thirdRowHeightDp,
             statusIcons = StatusIconPrefs.read(p, defaults.toolbarBehavior.statusIcons),
         )
 
@@ -20109,6 +20141,7 @@ class SettingsRepository(private val context: Context) {
             settings.toolbox.folders,
             pluginId,
             settings.toolbarBehavior.secondRowTools,
+            settings.toolbarBehavior.thirdRowTools,
         )
 
     /**
@@ -20137,6 +20170,14 @@ class SettingsRepository(private val context: Context) {
                 second.filterNot { it == key }
             }
             if (nextSecond != second) prefs[TOOLBAR_SECOND_ROW_TOOLS] = encodeToolKeyList(nextSecond)
+            val third = prefs[TOOLBAR_THIRD_ROW_TOOLS]?.let(::decodeToolKeyList)
+                ?: SettingsDefaults.toolbarBehavior.thirdRowTools
+            val nextThird = if (place == PluginToolPlace.THIRD_ROW) {
+                if (key in third) third else third + key
+            } else {
+                third.filterNot { it == key }
+            }
+            if (nextThird != third) prefs[TOOLBAR_THIRD_ROW_TOOLS] = encodeToolKeyList(nextThird)
             // Shown again: a hide from the grid was for the tool it was then.
             val hidden = decodeToolKeys(prefs[TOOLBOX_HIDDEN_TOOLS])
             if (key in hidden) {
@@ -20182,6 +20223,7 @@ class SettingsRepository(private val context: Context) {
             rewrite(TOOLBAR_TOOLS)
             rewrite(TOOLBOX_ORDER)
             rewrite(TOOLBAR_SECOND_ROW_TOOLS, keepDuplicates = true)
+            rewrite(TOOLBAR_THIRD_ROW_TOOLS, keepDuplicates = true)
             val hidden = decodeToolKeys(prefs[TOOLBOX_HIDDEN_TOOLS]).withoutPlugin(pluginId)
             if (hidden.isEmpty()) prefs.remove(TOOLBOX_HIDDEN_TOOLS) else prefs[TOOLBOX_HIDDEN_TOOLS] = encodeToolKeys(hidden)
             val folders = decodeToolboxFolders(prefs[TOOLBOX_FOLDERS]).withoutPlugin(pluginId)
@@ -20248,10 +20290,10 @@ class SettingsRepository(private val context: Context) {
         val bar = prefs[TOOLBAR_TOOLS]?.let(::decodeToolKeys) ?: DefaultToolbarKeys
         val nextBar = placedToolbarFolders(bar, folders)
         if (nextBar != bar) prefs[TOOLBAR_TOOLS] = encodeToolKeys(nextBar)
-        // The lists a folder never sits in: the second toolbar holds tools only.
-        for (pref in listOf(TOOLBOX_ORDER, TOOLBAR_SECOND_ROW_TOOLS, TOOLBOX_HIDDEN_TOOLS)) {
+        // The lists a folder never sits in: the second and third toolbars hold tools only.
+        for (pref in listOf(TOOLBOX_ORDER, TOOLBAR_SECOND_ROW_TOOLS, TOOLBAR_THIRD_ROW_TOOLS, TOOLBOX_HIDDEN_TOOLS)) {
             val raw = prefs[pref] ?: continue
-            val keepDuplicates = pref == TOOLBAR_SECOND_ROW_TOOLS
+            val keepDuplicates = pref == TOOLBAR_SECOND_ROW_TOOLS || pref == TOOLBAR_THIRD_ROW_TOOLS
             val list = if (keepDuplicates) decodeToolKeyList(raw) else decodeToolKeys(raw)
             val kept = list.withoutFolders()
             if (kept != list) prefs[pref] = if (keepDuplicates) encodeToolKeyList(kept) else encodeToolKeys(kept)
@@ -22444,6 +22486,33 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSecondToolbarHeightDp(value: Int) =
         editPrefs {
             it[TOOLBAR_SECOND_ROW_HEIGHT] =
+                if (value < SecondToolbarHeightRange.first) 0 else value.coerceAtMost(SecondToolbarHeightRange.last)
+        }
+
+    /** Turns the third toolbar on or off, enabling its tools under Tools when switched on. */
+    suspend fun setThirdToolbar(value: Boolean) =
+        editPrefs { prefs ->
+            prefs[TOOLBAR_THIRD_ROW] = value
+            if (value) {
+                val tools = prefs[TOOLBAR_THIRD_ROW_TOOLS]?.let(::decodeToolKeyList)
+                    ?: SettingsDefaults.toolbarBehavior.thirdRowTools
+                enableToolsIn(prefs, tools.builtinTools())
+            }
+        }
+
+    /** The third toolbar's tools, in order (duplicates allowed). */
+    suspend fun setThirdToolbarTools(value: List<ToolKey>) =
+        editPrefs { prefs ->
+            val before = prefs[TOOLBAR_THIRD_ROW_TOOLS]?.let(::decodeToolKeyList)
+                ?: SettingsDefaults.toolbarBehavior.thirdRowTools
+            prefs[TOOLBAR_THIRD_ROW_TOOLS] = encodeToolKeyList(value)
+            enableToolsIn(prefs, (value.distinct() - before.toSet()).builtinTools())
+        }
+
+    /** The third toolbar's own height; 0 follows the toolbar's. */
+    suspend fun setThirdToolbarHeightDp(value: Int) =
+        editPrefs {
+            it[TOOLBAR_THIRD_ROW_HEIGHT] =
                 if (value < SecondToolbarHeightRange.first) 0 else value.coerceAtMost(SecondToolbarHeightRange.last)
         }
 

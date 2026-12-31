@@ -7,12 +7,13 @@ package com.wasimaster.wmkeyboard.core.settings
  * [ToolKey.Plugin] entry; this is that membership as one answer, for the
  * plugin menus and the plugin's settings page.
  */
-enum class PluginToolPlace { NONE, TOOLBAR, TOOLBOX, SECOND_ROW }
+enum class PluginToolPlace { NONE, TOOLBAR, TOOLBOX, SECOND_ROW, THIRD_ROW }
 
 /**
  * Where plugin [pluginId] stands in these lists: on the bar when [bar] holds
- * it, on the second toolbar when [second] does (#1217), in the toolbox when
- * [order] or a folder does, otherwise nowhere.
+ * it, on the second toolbar when [second] does (#1217), on the third toolbar
+ * when [third] does, in the toolbox when [order] or a folder does, otherwise
+ * nowhere.
  */
 fun pluginToolPlaceIn(
     bar: List<ToolKey>,
@@ -20,11 +21,13 @@ fun pluginToolPlaceIn(
     folders: List<ToolboxFolder>,
     pluginId: String,
     second: List<ToolKey> = emptyList(),
+    third: List<ToolKey> = emptyList(),
 ): PluginToolPlace {
     val key = pluginToolKey(pluginId)
     return when {
         key in bar -> PluginToolPlace.TOOLBAR
         key in second -> PluginToolPlace.SECOND_ROW
+        key in third -> PluginToolPlace.THIRD_ROW
         key in order || folders.folderOf(key) != null -> PluginToolPlace.TOOLBOX
         else -> PluginToolPlace.NONE
     }
@@ -47,8 +50,8 @@ fun withPluginToolPlace(
     return when (place) {
         PluginToolPlace.NONE -> (bar - key) to (order - key)
         PluginToolPlace.TOOLBAR -> (if (key in bar) bar else bar + key) to ranked
-        // The second row is a list of its own; for these two it is the toolbox's case.
-        PluginToolPlace.TOOLBOX, PluginToolPlace.SECOND_ROW -> (bar - key) to ranked
+        // The second and third rows are lists of their own; for these two they are the toolbox's case.
+        PluginToolPlace.TOOLBOX, PluginToolPlace.SECOND_ROW, PluginToolPlace.THIRD_ROW -> (bar - key) to ranked
     }
 }
 

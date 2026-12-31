@@ -58,7 +58,9 @@ enum class ToolbarTool {
     // One-tap cursor moves. The text-edit panel already offers these, but on
     // the toolbar they cost a single tap instead of opening a panel first.
     CURSOR_LEFT, CURSOR_RIGHT, CURSOR_UP, CURSOR_DOWN,
-    CURSOR_HOME, CURSOR_END, PAGE_UP, PAGE_DOWN,
+    CURSOR_HOME, CURSOR_END, CURSOR_DOC_START, CURSOR_DOC_END, PAGE_UP, PAGE_DOWN,
+    // One-tap delete (backspace) and newline, for a text-editing toolbar row.
+    DELETE, NEW_LINE,
     // Move by whole words (Ctrl+Arrow), and select the word or line at the cursor.
     CURSOR_WORD_LEFT, CURSOR_WORD_RIGHT, SELECT_WORD, SELECT_LINE,
     // The whole field in one tap (issue #228). The text-edit panel's Select all
@@ -301,6 +303,7 @@ val CursorTools: List<ToolbarTool> = listOf(
     ToolbarTool.CURSOR_WORD_LEFT, ToolbarTool.CURSOR_WORD_RIGHT,
     ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
     ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END,
+    ToolbarTool.CURSOR_DOC_START, ToolbarTool.CURSOR_DOC_END,
     ToolbarTool.PAGE_UP, ToolbarTool.PAGE_DOWN,
     ToolbarTool.SELECT_WORD, ToolbarTool.SELECT_LINE, ToolbarTool.SELECT_ALL,
     ToolbarTool.SELECT_MODE,
@@ -332,6 +335,7 @@ val HoldRepeatCursorTools: Set<ToolbarTool> = setOf(
     ToolbarTool.CURSOR_WORD_LEFT, ToolbarTool.CURSOR_WORD_RIGHT,
     ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
     ToolbarTool.PAGE_UP, ToolbarTool.PAGE_DOWN,
+    ToolbarTool.DELETE,
 )
 
 /**
@@ -382,7 +386,7 @@ fun isDirectBootSafeTool(tool: ToolbarTool): Boolean = when (tool) {
     // A switch over a setting, drawn in the keyboard's window.
     ToolbarTool.PRIVACY_SHADE,
     // Only touches the field the user is already typing in.
-    ToolbarTool.CLEAR_FIELD,
+    ToolbarTool.CLEAR_FIELD, ToolbarTool.DELETE, ToolbarTool.NEW_LINE,
     // Reads the clock's format from device-protected preferences.
     ToolbarTool.TIMESTAMP,
     // Only changes what the keyboard shows, until it closes.
@@ -415,7 +419,7 @@ fun toolOpensScreen(tool: ToolbarTool): Boolean = when (tool) {
     ToolbarTool.FANCY, ToolbarTool.CUSTOM_LAYOUT, ToolbarTool.HIDE_KEYBOARD, ToolbarTool.LEAVE_FIELD,
     ToolbarTool.SELECTION_ACTIONS, ToolbarTool.PHONETIC_ENGLISH, ToolbarTool.LANGUAGE, ToolbarTool.LANGUAGE_LAYOUT,
     ToolbarTool.RECENT_COPIES, ToolbarTool.READ_BACK, ToolbarTool.SCREENSHOT, ToolbarTool.PRIVACY_SHADE,
-    ToolbarTool.CLEAR_FIELD, ToolbarTool.TIMESTAMP, ToolbarTool.HOMOPHONES, ToolbarTool.TYPE_CLIPBOARD,
+    ToolbarTool.CLEAR_FIELD, ToolbarTool.DELETE, ToolbarTool.NEW_LINE, ToolbarTool.TIMESTAMP, ToolbarTool.HOMOPHONES, ToolbarTool.TYPE_CLIPBOARD,
     ToolbarTool.SYSTEM_BACK, ToolbarTool.SYSTEM_HOME, ToolbarTool.SYSTEM_RECENTS,
     ToolbarTool.SYSTEM_NOTIFICATIONS, ToolbarTool.SYSTEM_QUICK_SETTINGS,
     ToolbarTool.PASSWORD_MANAGER, ToolbarTool.SUGGESTION_BAR,
@@ -591,10 +595,10 @@ private val RestOfToolOrder: List<ToolbarTool> = listOf(
     ToolbarTool.CURSOR_LEFT, ToolbarTool.CURSOR_RIGHT,
     ToolbarTool.CURSOR_WORD_LEFT, ToolbarTool.CURSOR_WORD_RIGHT,
     ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
-    ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END, ToolbarTool.PAGE_UP, ToolbarTool.PAGE_DOWN,
+    ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END, ToolbarTool.CURSOR_DOC_START, ToolbarTool.CURSOR_DOC_END, ToolbarTool.PAGE_UP, ToolbarTool.PAGE_DOWN,
     ToolbarTool.SELECT_WORD, ToolbarTool.SELECT_LINE, ToolbarTool.SELECT_ALL,
     ToolbarTool.SELECT_MODE,
-    ToolbarTool.COPY, ToolbarTool.CUT, ToolbarTool.PASTE, ToolbarTool.CLEAR_FIELD,
+    ToolbarTool.COPY, ToolbarTool.CUT, ToolbarTool.PASTE, ToolbarTool.DELETE, ToolbarTool.NEW_LINE, ToolbarTool.CLEAR_FIELD,
     ToolbarTool.CLIPBOARD_SEARCH, ToolbarTool.RECENT_COPIES, ToolbarTool.LEAVE_FIELD,
     ToolbarTool.QUICK_NOTE, ToolbarTool.DEBUG_INFO, ToolbarTool.HOMOPHONES, ToolbarTool.TYPE_CLIPBOARD,
     ToolbarTool.FOCUS_SWITCH, ToolbarTool.WRITE_CLIP, ToolbarTool.DELETE_WORD, ToolbarTool.CLIP_COLLECT,

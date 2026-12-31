@@ -189,6 +189,10 @@
     <string name="fonts_tool_cursor_down_desc">Move the cursor one line down</string>
     <string name="fonts_tool_cursor_home_desc">Move the cursor to the start of the line</string>
     <string name="fonts_tool_cursor_end_desc">Move the cursor to the end of the line</string>
+    <string name="fonts_tool_cursor_doc_start_desc">Move the cursor to the start of the text</string>
+    <string name="fonts_tool_cursor_doc_end_desc">Move the cursor to the end of the text</string>
+    <string name="fonts_tool_delete_desc">Delete the character before the cursor, or the selected text</string>
+    <string name="fonts_tool_new_line_desc">Insert a new line</string>
     <string name="fonts_tool_page_up_desc">Move the cursor up one page</string>
     <string name="fonts_tool_page_down_desc">Move the cursor down one page</string>
     <string name="fonts_tool_select_word_desc">Select the word at the cursor</string>

@@ -478,7 +478,7 @@ class KeyboardModeTest {
         assertEquals(
             listOf(
                 BarRow.STICKERS, BarRow.EMOJI, BarRow.TOOLS, BarRow.MACROS, BarRow.CLIP_WRITE, BarRow.RECENT,
-                BarRow.TOPBAR, BarRow.SECOND_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
+                BarRow.TOPBAR, BarRow.SECOND_TOOLBAR, BarRow.THIRD_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
             ),
             sanitizeBarOrder(listOf(BarRow.EMOJI, BarRow.EMOJI, BarRow.TOPBAR)),
         )
@@ -491,7 +491,7 @@ class KeyboardModeTest {
         assertEquals(
             listOf(
                 BarRow.STICKERS, BarRow.TOOLS, BarRow.MACROS, BarRow.CLIP_WRITE, BarRow.RECENT, BarRow.TOPBAR,
-                BarRow.EMOJI, BarRow.SECOND_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
+                BarRow.EMOJI, BarRow.SECOND_TOOLBAR, BarRow.THIRD_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
             ),
             sanitizeBarOrder(listOf(BarRow.TOPBAR, BarRow.EMOJI, BarRow.SYMBOL)),
         )
@@ -507,7 +507,7 @@ class KeyboardModeTest {
         // Moved rows stay put, and the new one goes above the strip.
         val moved = listOf(
             BarRow.EMOJI, BarRow.STICKERS, BarRow.TOOLS, BarRow.MACROS, BarRow.TOPBAR, BarRow.RECENT,
-            BarRow.KEYBOARD, BarRow.SECOND_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY,
+            BarRow.KEYBOARD, BarRow.SECOND_TOOLBAR, BarRow.THIRD_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY,
         )
         val filled = sanitizeBarOrder(moved)
         assertEquals(moved, filled - BarRow.CLIP_WRITE)

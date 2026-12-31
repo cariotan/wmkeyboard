@@ -161,6 +161,7 @@
     <string name="rows_bar_tools_button_subtitle">Behind the arrow button on the suggestion strip</string>
     <!-- #1217: the row of tools picked apart from the toolbar's. -->
     <string name="rows_bar_second_toolbar_title">Second toolbar</string>
+    <string name="rows_bar_third_toolbar_title">Third toolbar</string>
     <string name="rows_bar_clip_write_title">Write a clip</string>
     <string name="rows_bar_clip_write_subtitle">Only while you write a clip</string>
     <string name="rows_bar_fancy_off_subtitle">Shown while Fancy text is on</string>

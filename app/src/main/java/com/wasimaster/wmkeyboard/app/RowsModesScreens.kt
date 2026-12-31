@@ -180,6 +180,7 @@ private fun barRowTitle(row: BarRow, settings: KeyboardSettings): Int = when (ro
     BarRow.STICKERS -> R.string.rows_bar_stickers_title
     BarRow.RECENT -> R.string.typing_recent_word_bar_title
     BarRow.SECOND_TOOLBAR -> R.string.rows_bar_second_toolbar_title
+    BarRow.THIRD_TOOLBAR -> R.string.rows_bar_third_toolbar_title
     BarRow.CLIP_WRITE -> R.string.rows_bar_clip_write_title
     BarRow.KEYBOARD -> R.string.rows_bar_keyboard_title
 }
@@ -230,6 +231,7 @@ private fun barRowStatus(row: BarRow, settings: KeyboardSettings): Int? = when (
     BarRow.RECENT -> CommonR.string.common_off.takeUnless { settings.suggestionStrip.recentWordBar }
     // Only listed while it is on ([barRowsListed]).
     BarRow.SECOND_TOOLBAR -> null
+    BarRow.THIRD_TOOLBAR -> null
     // Only listed while the box has a row of its own ([barRowsListed]).
     BarRow.CLIP_WRITE -> R.string.rows_bar_clip_write_subtitle
     BarRow.KEYBOARD -> null
@@ -252,6 +254,7 @@ private fun barRowShown(row: BarRow, settings: KeyboardSettings): Boolean = when
     BarRow.STICKERS -> stickerRowInUse(settings)
     BarRow.RECENT -> settings.suggestionStrip.recentWordBar
     BarRow.SECOND_TOOLBAR -> settings.toolbarBehavior.secondRow
+    BarRow.THIRD_TOOLBAR -> settings.toolbarBehavior.thirdRow
     BarRow.CLIP_WRITE -> settings.rows.clipWriteOwnRow
     BarRow.KEYBOARD -> true
 }
@@ -278,6 +281,7 @@ internal fun barRowsListed(order: List<BarRow>, settings: KeyboardSettings): Lis
             BarRow.RECENT -> settings.rows.recentWordPlacement == RecentWordPlacement.OWN_ROW
             // A row that is switched off on the Toolbar page (#1217).
             BarRow.SECOND_TOOLBAR -> settings.toolbarBehavior.secondRow
+            BarRow.THIRD_TOOLBAR -> settings.toolbarBehavior.thirdRow
             // In the strip's place the box is part of the strip's entry (#1635).
             BarRow.CLIP_WRITE -> settings.rows.clipWriteOwnRow
             else -> true
@@ -395,7 +399,7 @@ private fun BarRowPreview(row: BarRow, shown: Boolean) {
                 PreviewPill(22.dp, scheme.secondaryContainer)
             }
             // The clipboard trio and a caret move, the row's own defaults.
-            BarRow.SECOND_TOOLBAR -> for (icon in listOf(
+            BarRow.SECOND_TOOLBAR, BarRow.THIRD_TOOLBAR -> for (icon in listOf(
                 Icons.Outlined.ContentCut, Icons.Outlined.ContentCopy, Icons.Outlined.ContentPaste,
             )) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp), tint = scheme.onSurfaceVariant)

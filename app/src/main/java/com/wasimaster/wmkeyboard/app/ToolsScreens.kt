@@ -231,6 +231,10 @@ internal fun toolTitle(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.CURSOR_DOWN -> R.string.fonts_tool_cursor_down_title
     ToolbarTool.CURSOR_HOME -> ImeR.string.ime_tool_cursor_home
     ToolbarTool.CURSOR_END -> ImeR.string.ime_tool_cursor_end
+    ToolbarTool.CURSOR_DOC_START -> ImeR.string.ime_tool_cursor_doc_start
+    ToolbarTool.CURSOR_DOC_END -> ImeR.string.ime_tool_cursor_doc_end
+    ToolbarTool.DELETE -> ImeR.string.ime_tool_delete
+    ToolbarTool.NEW_LINE -> ImeR.string.ime_tool_new_line
     ToolbarTool.PAGE_UP -> ImeR.string.ime_tool_page_up
     ToolbarTool.PAGE_DOWN -> ImeR.string.ime_tool_page_down
     ToolbarTool.SELECT_WORD -> ImeR.string.ime_tool_select_word
@@ -359,6 +363,10 @@ internal fun toolDescription(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.CURSOR_DOWN -> R.string.fonts_tool_cursor_down_desc
     ToolbarTool.CURSOR_HOME -> R.string.fonts_tool_cursor_home_desc
     ToolbarTool.CURSOR_END -> R.string.fonts_tool_cursor_end_desc
+    ToolbarTool.CURSOR_DOC_START -> R.string.fonts_tool_cursor_doc_start_desc
+    ToolbarTool.CURSOR_DOC_END -> R.string.fonts_tool_cursor_doc_end_desc
+    ToolbarTool.DELETE -> R.string.fonts_tool_delete_desc
+    ToolbarTool.NEW_LINE -> R.string.fonts_tool_new_line_desc
     ToolbarTool.PAGE_UP -> R.string.fonts_tool_page_up_desc
     ToolbarTool.PAGE_DOWN -> R.string.fonts_tool_page_down_desc
     ToolbarTool.SELECT_WORD -> R.string.fonts_tool_select_word_desc
@@ -975,7 +983,7 @@ private fun buildToolGroups(splitPanels: Boolean): List<Pair<Int, List<ToolbarTo
             ToolbarTool.PERSISTENT, ToolbarTool.RESIZE,
         ),
     )
-    add(R.string.tools_group_cursor_title to (CursorTools + ToolbarTool.HIDE_KEYBOARD))
+    add(R.string.tools_group_cursor_title to (CursorTools + ToolbarTool.DELETE + ToolbarTool.NEW_LINE + ToolbarTool.HIDE_KEYBOARD))
     add(
         R.string.tools_group_quick_actions_title to listOf(
             ToolbarTool.UNDO, ToolbarTool.REDO,
@@ -1077,13 +1085,14 @@ private fun PluginToolsGroup(
     val scope = rememberCoroutineScope()
     val lists = settings.watch { Triple(it.toolbarTools, it.toolboxOrder, it.toolbox.folders) }
     val secondRow = settings.watch { it.toolbarBehavior.secondRowTools }
+    val thirdRow = settings.watch { it.toolbarBehavior.thirdRowTools }
     SettingsGroup(
         stringResource(R.string.tools_plugins_group_title),
         info = stringResource(R.string.tools_plugins_group_info),
     ) {
         for (plugin in plugins) {
             item(key = "plugin:${plugin.id}") {
-                val place = pluginToolPlaceIn(lists.first, lists.second, lists.third, plugin.id, secondRow)
+                val place = pluginToolPlaceIn(lists.first, lists.second, lists.third, plugin.id, secondRow, thirdRow)
                 WmRow(
                     title = plugin.displayName,
                     subtitle = stringResource(
@@ -1092,6 +1101,7 @@ private fun PluginToolsGroup(
                             PluginToolPlace.TOOLBAR -> R.string.plugins_tile_toolbar
                             PluginToolPlace.TOOLBOX -> R.string.plugins_tile_toolbox
                             PluginToolPlace.SECOND_ROW -> R.string.plugins_tile_second_row
+                            PluginToolPlace.THIRD_ROW -> R.string.plugins_tile_third_row
                         },
                     ),
                     leading = { PluginIcon(plugin, tint = plugin.toolColor ?: MaterialTheme.colorScheme.onSurfaceVariant) },

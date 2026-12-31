@@ -67,4 +67,37 @@ class SecondToolbarToolboxTest {
         assertEquals(dupes, decodeToolKeyList(encodeToolKeyList(dupes)))
         assertEquals(dupes, decodeToolKeyList("COPY,UNKNOWN_TOOL,PASTE,COPY"))
     }
+
+    @Test
+    fun thirdToolbarDefaultsAndToolboxExclusion() {
+        val base = KeyboardUiState()
+        val off = base.copy(
+            settings = base.settings.copy(
+                toolbarTools = emptyList(),
+                toolbarBehavior = base.settings.toolbarBehavior.copy(thirdRow = false),
+            ),
+        )
+        assertFalse(thirdToolbarShown(off))
+        assertTrue(ToolbarTool.CURSOR_DOC_START in visibleToolboxTools(off))
+        assertTrue(ToolbarTool.NEW_LINE in visibleToolboxTools(off))
+
+        val on = off.copy(
+            settings = off.settings.copy(
+                toolbarBehavior = off.settings.toolbarBehavior.copy(thirdRow = true),
+            ),
+        )
+        assertTrue(thirdToolbarShown(on))
+        val expected = listOf(
+            ToolbarTool.CURSOR_DOC_START, ToolbarTool.CURSOR_DOC_END,
+            ToolbarTool.CURSOR_LEFT, ToolbarTool.CURSOR_RIGHT,
+            ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
+            ToolbarTool.SELECT_MODE, ToolbarTool.SELECT_ALL,
+            ToolbarTool.COPY, ToolbarTool.PASTE,
+            ToolbarTool.DELETE, ToolbarTool.NEW_LINE,
+        ).map { it.key }
+        assertEquals(expected, thirdToolbarTools(on))
+        assertFalse(ToolbarTool.CURSOR_DOC_START in visibleToolboxTools(on))
+        assertFalse(ToolbarTool.DELETE in visibleToolboxTools(on))
+        assertFalse(ToolbarTool.NEW_LINE in visibleToolboxTools(on))
+    }
 }

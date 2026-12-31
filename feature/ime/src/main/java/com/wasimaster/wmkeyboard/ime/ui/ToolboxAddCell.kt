@@ -56,7 +56,8 @@ internal fun toolboxLeavesToolsOut(state: KeyboardUiState): Boolean {
     val hidden = settings.toolbox.hiddenTools
     if (hidden.isEmpty()) return false
     val pinned = settings.toolbarTools.toSet() +
-        (if (settings.toolbarBehavior.secondRow) settings.toolbarBehavior.secondRowTools else emptyList())
+        (if (settings.toolbarBehavior.secondRow) settings.toolbarBehavior.secondRowTools else emptyList()) +
+        (if (settings.toolbarBehavior.thirdRow) settings.toolbarBehavior.thirdRowTools else emptyList())
     return settings.toolboxOrder.any {
         it in hidden && it !is ToolKey.Folder && it !in pinned && toolShown(it, state)
     }

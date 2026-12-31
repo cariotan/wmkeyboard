@@ -150,12 +150,15 @@ fun toolAccentColor(tool: ToolbarTool): Color = when (tool) {
     ToolbarTool.CURSOR_DOWN,
     ToolbarTool.CURSOR_HOME,
     ToolbarTool.CURSOR_END,
+    ToolbarTool.CURSOR_DOC_START,
+    ToolbarTool.CURSOR_DOC_END,
     ToolbarTool.PAGE_UP,
     ToolbarTool.PAGE_DOWN,
     ToolbarTool.SELECT_WORD,
     ToolbarTool.SELECT_LINE,
     ToolbarTool.SELECT_ALL,
-    ToolbarTool.SELECT_MODE -> Color(0xFF90A4AE)
+    ToolbarTool.SELECT_MODE,
+    ToolbarTool.NEW_LINE -> Color(0xFF90A4AE)
 
     ToolbarTool.HIDE_KEYBOARD, ToolbarTool.LEAVE_FIELD, ToolbarTool.DEBUG_INFO -> Color(0xFF607D8B)
     // A viewfinder's teal, apart from the camera's and the scanners'.
@@ -167,7 +170,7 @@ fun toolAccentColor(tool: ToolbarTool): Color = when (tool) {
     // A blind's slate, beside incognito's grey.
     ToolbarTool.PRIVACY_SHADE -> Color(0xFF546E7A)
     // The delete keys' red.
-    ToolbarTool.CLEAR_FIELD -> Color(0xFFE57373)
+    ToolbarTool.CLEAR_FIELD, ToolbarTool.DELETE -> Color(0xFFE57373)
     // A manila folder's amber.
     ToolbarTool.FILES -> Color(0xFFFFA000)
     ToolbarTool.LANGUAGE -> Color(0xFF26A69A)

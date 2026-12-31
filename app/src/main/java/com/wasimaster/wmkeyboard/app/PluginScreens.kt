@@ -115,7 +115,8 @@ internal fun PluginsScreen(repository: SettingsRepository, settings: LiveSetting
     // only decides where it sits).
     val toolLists = settings.watch { Triple(it.toolbarTools, it.toolboxOrder, it.toolbox.folders) }
     val secondRow = settings.watch { it.toolbarBehavior.secondRowTools }
-    val toolPlaces = { id: String -> pluginToolPlaceIn(toolLists.first, toolLists.second, toolLists.third, id, secondRow) }
+    val thirdRow = settings.watch { it.toolbarBehavior.thirdRowTools }
+    val toolPlaces = { id: String -> pluginToolPlaceIn(toolLists.first, toolLists.second, toolLists.third, id, secondRow, thirdRow) }
     var uninstalling by remember { mutableStateOf<InstalledPlugin?>(null) }
     val retired = remember(revision) { store.retiredNames() }
     val parked = remember(revision) { store.parked() }
@@ -754,10 +755,18 @@ internal fun PluginDetailScreen(
     var publishing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val place = settings.watch {
-        pluginToolPlaceIn(it.toolbarTools, it.toolboxOrder, it.toolbox.folders, pluginId, it.toolbarBehavior.secondRowTools)
+        pluginToolPlaceIn(
+            it.toolbarTools,
+            it.toolboxOrder,
+            it.toolbox.folders,
+            pluginId,
+            it.toolbarBehavior.secondRowTools,
+            it.toolbarBehavior.thirdRowTools,
+        )
     }
-    // Offered while the second toolbar is on, or while the plugin is already on it.
+    // Offered while the second/third toolbar is on, or while the plugin is already on it.
     val secondRowOn = settings.watch { it.toolbarBehavior.secondRow }
+    val thirdRowOn = settings.watch { it.toolbarBehavior.thirdRow }
 
     if (plugin == null) {
         Column { CaptionText(stringResource(R.string.plugins_detail_missing)) }
@@ -855,6 +864,9 @@ internal fun PluginDetailScreen(
                         add(PluginToolPlace.TOOLBAR to R.string.plugins_tile_toolbar)
                         if (secondRowOn || place == PluginToolPlace.SECOND_ROW) {
                             add(PluginToolPlace.SECOND_ROW to R.string.plugins_tile_second_row)
+                        }
+                        if (thirdRowOn || place == PluginToolPlace.THIRD_ROW) {
+                            add(PluginToolPlace.THIRD_ROW to R.string.plugins_tile_third_row)
                         }
                         add(PluginToolPlace.TOOLBOX to R.string.plugins_tile_toolbox)
                     }

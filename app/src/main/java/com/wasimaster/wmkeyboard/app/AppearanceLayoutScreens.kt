@@ -487,10 +487,12 @@ internal fun AppearanceToolbarSettings(
     var smallestDraft by remember(smallest) { mutableStateOf<Float?>(null) }
     val toolbarMoved = settings.watch { s ->
         val d = SettingsDefaults
-        // Without the second toolbar (#1217), which the reset leaves alone.
+        // Without the second and third toolbars, which the reset leaves alone.
         s.toolbarBehavior.copy(
             secondRow = d.toolbarBehavior.secondRow,
             secondRowTools = d.toolbarBehavior.secondRowTools,
+            thirdRow = d.toolbarBehavior.thirdRow,
+            thirdRowTools = d.toolbarBehavior.thirdRowTools,
         ) != d.toolbarBehavior ||
             s.toolbarHeightDp != d.toolbarHeightDp ||
             s.toolbarLabels != d.toolbarLabels ||
@@ -1267,6 +1269,87 @@ internal fun AppearanceToolbarSettings(
                 info = stringResource(R.string.appearance_second_toolbar_height_info),
                 default = SettingsDefaults.toolbarBehavior.secondRowHeightDp.toFloat(),
             ) { scope.launch { repository.setSecondToolbarHeightDp(it.roundToInt()) } }
+        }
+    }
+    // A third row of tools, pre-populated with text-editing tools by default.
+    val thirdOn = settings.watch { it.toolbarBehavior.thirdRow }
+    SettingsGroup(stringResource(R.string.appearance_third_toolbar_section_title)) {
+        item {
+            ToggleSetting(
+                R.string.appearance_third_toolbar_title,
+                stringResource(R.string.appearance_third_toolbar_subtitle),
+                thirdOn,
+                info = stringResource(R.string.appearance_third_toolbar_info),
+                default = SettingsDefaults.toolbarBehavior.thirdRow,
+            ) { scope.launch { repository.setThirdToolbar(it) } }
+        }
+        item(visible = thirdOn) {
+            NavRow(
+                title = R.string.appearance_third_toolbar_place_title,
+                subtitle = stringResource(R.string.appearance_third_toolbar_place_subtitle),
+                route = "rows",
+            ) { onNavigate("rows") }
+        }
+        item(visible = thirdOn) {
+            val tools = settings.watch { it.toolbarBehavior.thirdRowTools }
+            var picking by remember { mutableStateOf(false) }
+            NavRow(
+                title = R.string.appearance_third_toolbar_tools_title,
+                subtitle = stringResource(R.string.appearance_third_toolbar_tools_subtitle),
+                value = stringResource(R.string.langemoji_strip_tools_add_value),
+            ) { picking = true }
+            if (picking) {
+                ToolPickerDialog(
+                    title = stringResource(R.string.appearance_third_toolbar_tools_title),
+                    current = null,
+                    options = ToolbarTool.entries.filter {
+                        isSupportedTool(it) && it !in ActionOnlyTools
+                    },
+                    onDismiss = { picking = false },
+                    onPick = { picked ->
+                        picking = false
+                        if (picked != null) scope.launch { repository.setThirdToolbarTools(tools + picked.key) }
+                    },
+                )
+            }
+        }
+        item(visible = thirdOn) {
+            val tools = settings.watch { it.toolbarBehavior.thirdRowTools }
+            val names = ToolbarTool.entries.associateWith { stringResource(toolTitle(it)) }
+            val pluginNames = rememberPluginToolNames()
+            ReorderableColumn(
+                items = tools,
+                label = { tool ->
+                    when (tool) {
+                        is ToolKey.Builtin -> names[tool.tool] ?: tool.token
+                        is ToolKey.Plugin -> pluginNames[tool.pluginId] ?: tool.pluginId
+                        is ToolKey.Custom -> tool.token
+                        is ToolKey.Folder -> tool.token
+                    }
+                },
+                onReorder = { order -> scope.launch { repository.setThirdToolbarTools(order) } },
+                onDeleteAt = { index ->
+                    if (index in tools.indices) {
+                        scope.launch {
+                            repository.setThirdToolbarTools(tools.toMutableList().apply { removeAt(index) })
+                        }
+                    }
+                },
+                keepLast = false,
+            )
+        }
+        item(visible = thirdOn) {
+            val dpFormat = stringResource(R.string.typing_value_dp)
+            val sameAsToolbar = stringResource(R.string.appearance_second_toolbar_height_same_label)
+            SliderSetting(
+                R.string.appearance_third_toolbar_height_title,
+                subtitle = stringResource(R.string.appearance_third_toolbar_height_subtitle),
+                value = settings.watch { it.toolbarBehavior.thirdRowHeightDp }.toFloat(),
+                range = 0f..SecondToolbarHeightRange.last.toFloat(),
+                display = { if (it < SecondToolbarHeightRange.first) sameAsToolbar else dpFormat.format(it.roundToInt()) },
+                info = stringResource(R.string.appearance_third_toolbar_height_info),
+                default = SettingsDefaults.toolbarBehavior.thirdRowHeightDp.toFloat(),
+            ) { scope.launch { repository.setThirdToolbarHeightDp(it.roundToInt()) } }
         }
     }
 }

@@ -25,6 +25,7 @@
     <string name="ime_custom_toggle_toolbar_labels">Toolbar names</string>
     <string name="ime_custom_toggle_reduce_motion">Reduce motion</string>
     <string name="ime_custom_toggle_second_toolbar">Second toolbar</string>
+    <string name="ime_custom_toggle_third_toolbar">Third toolbar</string>
     <string name="ime_custom_toggle_autocorrect">Autocorrect</string>
     <string name="ime_custom_toggle_double_space">Double space period</string>
     <string name="ime_custom_toggle_space_after_punctuation">Space after punctuation</string>

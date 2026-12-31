@@ -109,7 +109,8 @@ internal fun arrangeableToolboxTools(
     livePlugins: Set<String>,
 ): List<ToolKey> {
     val pinned = s.toolbarTools.toSet() +
-        (if (s.toolbarBehavior.secondRow) s.toolbarBehavior.secondRowTools else emptyList())
+        (if (s.toolbarBehavior.secondRow) s.toolbarBehavior.secondRowTools else emptyList()) +
+        (if (s.toolbarBehavior.thirdRow) s.toolbarBehavior.thirdRowTools else emptyList())
     val liveCustom = s.toolbox.customButtons.liveCustomToolIds()
     return s.toolboxOrder.filter { key ->
         key !is ToolKey.Folder && key !in pinned &&

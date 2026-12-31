@@ -68,6 +68,8 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FindReplace
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.EditCalendar
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FolderOpen
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FirstPage
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.VerticalAlignBottom
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.VerticalAlignTop
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FlashlightOn
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FormatShapes
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Functions
@@ -273,6 +275,10 @@ object IconDefaults {
         ToolbarTool.CURSOR_DOWN -> Icons.Outlined.KeyboardArrowDown
         ToolbarTool.CURSOR_HOME -> Icons.Outlined.FirstPage
         ToolbarTool.CURSOR_END -> Icons.AutoMirrored.Outlined.LastPage
+        ToolbarTool.CURSOR_DOC_START -> Icons.Outlined.VerticalAlignTop
+        ToolbarTool.CURSOR_DOC_END -> Icons.Outlined.VerticalAlignBottom
+        ToolbarTool.DELETE -> Icons.AutoMirrored.Outlined.Backspace
+        ToolbarTool.NEW_LINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
         ToolbarTool.HIDE_KEYBOARD -> Icons.Outlined.KeyboardHide
         ToolbarTool.LANGUAGE -> Icons.Outlined.Language
         ToolbarTool.LANGUAGE_LAYOUT -> Icons.Outlined.Keyboard

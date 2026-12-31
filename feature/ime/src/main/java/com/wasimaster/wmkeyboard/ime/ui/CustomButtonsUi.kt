@@ -196,6 +196,7 @@ fun customToggleIcon(toggle: CustomToggle): ImageVector = when (toggle) {
     CustomToggle.TOOLBAR_LABELS -> Icons.AutoMirrored.Outlined.Label
     CustomToggle.REDUCE_MOTION -> Icons.Outlined.MotionPhotosOff
     CustomToggle.SECOND_TOOLBAR -> Icons.Outlined.TableRows
+    CustomToggle.THIRD_TOOLBAR -> Icons.Outlined.TableRows
     CustomToggle.AUTOCORRECT -> Icons.Outlined.Spellcheck
     CustomToggle.DOUBLE_SPACE_PERIOD -> Icons.Outlined.SpaceBar
     CustomToggle.SPACE_AFTER_PUNCTUATION -> Icons.Outlined.TextFormat
@@ -251,6 +252,7 @@ fun customToggleLabelRes(toggle: CustomToggle): Int = when (toggle) {
     CustomToggle.TOOLBAR_LABELS -> R.string.ime_custom_toggle_toolbar_labels
     CustomToggle.REDUCE_MOTION -> R.string.ime_custom_toggle_reduce_motion
     CustomToggle.SECOND_TOOLBAR -> R.string.ime_custom_toggle_second_toolbar
+    CustomToggle.THIRD_TOOLBAR -> R.string.ime_custom_toggle_third_toolbar
     CustomToggle.AUTOCORRECT -> R.string.ime_custom_toggle_autocorrect
     CustomToggle.DOUBLE_SPACE_PERIOD -> R.string.ime_custom_toggle_double_space
     CustomToggle.SPACE_AFTER_PUNCTUATION -> R.string.ime_custom_toggle_space_after_punctuation

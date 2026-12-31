@@ -203,6 +203,7 @@ enum class CustomToggle(val settingRow: String?, val route: String) {
     TOOLBAR_LABELS("appearance_toolbar_labels_title", "appearance/toolbar"),
     REDUCE_MOTION("accessibility_reduce_motion_title", "accessibility"),
     SECOND_TOOLBAR("appearance_second_toolbar_title", "appearance/toolbar"),
+    THIRD_TOOLBAR("appearance_third_toolbar_title", "appearance/toolbar"),
     // #1356.
     AUTOCORRECT("typing_autocorrect_title", "typing/corrections"),
     DOUBLE_SPACE_PERIOD("typing_double_space_title", "typing/writing"),
@@ -239,6 +240,7 @@ enum class CustomToggle(val settingRow: String?, val route: String) {
         TOOLBAR_LABELS -> s.toolbarLabels
         REDUCE_MOTION -> s.reduceMotion
         SECOND_TOOLBAR -> s.toolbarBehavior.secondRow
+        THIRD_TOOLBAR -> s.toolbarBehavior.thirdRow
         AUTOCORRECT -> s.correction.enabled
         DOUBLE_SPACE_PERIOD -> s.autoText.doubleSpacePeriod
         SPACE_AFTER_PUNCTUATION -> s.autoText.spaceAfterPunctuation
@@ -266,6 +268,7 @@ suspend fun SettingsRepository.setCustomToggle(toggle: CustomToggle, on: Boolean
         CustomToggle.TOOLBAR_LABELS -> setToolbarLabels(on)
         CustomToggle.REDUCE_MOTION -> setReduceMotion(on)
         CustomToggle.SECOND_TOOLBAR -> setSecondToolbar(on)
+        CustomToggle.THIRD_TOOLBAR -> setThirdToolbar(on)
         CustomToggle.AUTOCORRECT -> setAutocorrect(on)
         CustomToggle.DOUBLE_SPACE_PERIOD -> setDoubleSpacePeriod(on)
         CustomToggle.SPACE_AFTER_PUNCTUATION -> setAutoSpaceAfterPunctuation(on)

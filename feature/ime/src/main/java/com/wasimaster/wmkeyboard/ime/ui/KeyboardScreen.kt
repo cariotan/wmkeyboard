@@ -2540,6 +2540,8 @@ private fun KeyboardScreenFrame(
                 }
                 ) + (
                 if (settings.toolbarBehavior.secondRow) 1 else 0
+                ) + (
+                if (settings.toolbarBehavior.thirdRow) 1 else 0
                 )
             val headroomDp = (
                 (gridDp(tallest) - gridDp(entry)) +
@@ -11193,6 +11195,10 @@ internal fun toolLabelRes(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.CURSOR_DOWN -> R.string.ime_tool_cursor_down
     ToolbarTool.CURSOR_HOME -> R.string.ime_tool_cursor_home
     ToolbarTool.CURSOR_END -> R.string.ime_tool_cursor_end
+    ToolbarTool.CURSOR_DOC_START -> R.string.ime_tool_cursor_doc_start
+    ToolbarTool.CURSOR_DOC_END -> R.string.ime_tool_cursor_doc_end
+    ToolbarTool.DELETE -> R.string.ime_tool_delete
+    ToolbarTool.NEW_LINE -> R.string.ime_tool_new_line
     ToolbarTool.HIDE_KEYBOARD -> R.string.ime_tool_hide_keyboard
     ToolbarTool.LANGUAGE -> R.string.ime_tool_language
     ToolbarTool.LANGUAGE_LAYOUT -> R.string.ime_tool_language_layout
@@ -11345,6 +11351,8 @@ private fun toolActive(tool: ToolbarTool, state: KeyboardUiState): Boolean = whe
     ToolbarTool.CURSOR_WORD_LEFT, ToolbarTool.CURSOR_WORD_RIGHT,
     ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
     ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END,
+    ToolbarTool.CURSOR_DOC_START, ToolbarTool.CURSOR_DOC_END,
+    ToolbarTool.DELETE, ToolbarTool.NEW_LINE,
     ToolbarTool.PAGE_UP, ToolbarTool.PAGE_DOWN,
     ToolbarTool.SELECT_WORD, ToolbarTool.SELECT_LINE, ToolbarTool.SELECT_ALL, ToolbarTool.CLEAR_FIELD, ToolbarTool.TIMESTAMP,
     // The clipboard trio the same: they act and are done.
@@ -11457,6 +11465,12 @@ private class ToolDragController : AppCarry {
     /** Stored index in [secondCurrent] of the tool picked up off the second toolbar, or null. */
     var fromSecondIndex: Int? = null
         private set
+    /** Whether the tool in flight was picked up off the third toolbar. */
+    private var fromThird = false
+    val draggingFromThird: Boolean get() = fromThird
+    /** Stored index in [thirdCurrent] of the tool picked up off the third toolbar, or null. */
+    var fromThirdIndex: Int? = null
+        private set
     var toolbarBounds: Rect? = null
     /**
      * Insertion slot on the second toolbar (#1217) under the finger, or null
@@ -11480,6 +11494,19 @@ private class ToolDragController : AppCarry {
      * from a share of the row's width.
      */
     val secondCentres = CellCentres<Int>(vertical = false)
+    /** Insertion slot on the third toolbar under the finger, or null when off it. */
+    var thirdSlot by mutableStateOf<Int?>(null)
+        private set
+    /** The third toolbar's box in root coordinates while it is on screen, else null. */
+    var thirdBounds: Rect? = null
+    /** The third toolbar's stored tools, in order: every commit to it is a rewrite of this. */
+    var thirdCurrent: List<ToolKey> = emptyList()
+    /** The subset of [thirdCurrent] the row draws, paired with each item's stored index. */
+    var thirdVisible: List<Pair<Int, ToolKey>> = emptyList()
+    /** Whether the third toolbar lays its tools out right-to-left, as [barRtl]. */
+    var thirdRtl: Boolean = false
+    /** Each third-toolbar tool's centre across the screen, keyed by stored index. */
+    val thirdCentres = CellCentres<Int>(vertical = false)
     /**
      * The toolbox's row of the buttons beside the suggestions
      * ([StripButtonsRow]): where its box is while it is on screen, what it
@@ -11846,11 +11873,15 @@ private class ToolDragController : AppCarry {
         from: Offset = at,
         fromStripRow: Boolean = false,
         fromSecondRowIndex: Int? = null,
+        fromThirdRow: Boolean = false,
+        fromThirdRowIndex: Int? = null,
     ) {
         dragging = tool
         fromToolbar = fromBar
         fromSecond = fromSecondRow
         fromSecondIndex = if (fromSecondRow) fromSecondRowIndex else null
+        fromThird = fromThirdRow
+        fromThirdIndex = if (fromThirdRow) fromThirdRowIndex else null
         fromStrip = fromStripRow
         lift = gapAt(from)
         position = at + lift
@@ -11863,6 +11894,8 @@ private class ToolDragController : AppCarry {
         fromToolbar = false
         fromSecond = false
         fromSecondIndex = null
+        fromThird = false
+        fromThirdIndex = null
         fromStrip = false
         // Off the toolbox, whose open panel leaves no gap.
         lift = Offset.Zero
@@ -11892,27 +11925,30 @@ private class ToolDragController : AppCarry {
         // sit right against it: a finger inside the second row's own box is
         // the second row's, whatever the bar's margin says.
         val onSecond = !exit && strip == null && secondBounds?.contains(at) == true
+        val onThird = !exit && strip == null && !onSecond && thirdBounds?.contains(at) == true
         // The middle of a folder on the bar (#1562): the bar keeps the slot it
         // last previewed, so nothing moves under the finger while it is there.
-        val barFolder = if (exit || onSecond || strip != null) null else barFolderAt(at)
+        val barFolder = if (exit || onSecond || onThird || strip != null) null else barFolderAt(at)
         val bar = when {
-            exit || onSecond || strip != null -> null
+            exit || onSecond || onThird || strip != null -> null
             barFolder != null -> barSlot
             else -> slotAt(at)
         }
         val onBar = bar != null || barFolder != null
-        val second = if (exit || onBar || strip != null) null else secondSlotAt(at)
+        val second = if (exit || onBar || onThird || strip != null) null else secondSlotAt(at)
+        val third = if (exit || onBar || second != null || strip != null) null else thirdSlotAt(at)
         // One of the strip's buttons taken to the grid only comes off the
         // strip: its tool is in the grid already, at a place of its own.
-        val onRow = exit || onBar || second != null || strip != null || fromStrip
+        val onRow = exit || onBar || second != null || third != null || strip != null || fromStrip
         val merge = if (onRow) null else mergeAt(at)
         val box = if (onRow || merge != null) null else toolboxSlotAt(at)
-        val changed = bar != barSlot || second != secondSlot || box != boxSlot ||
+        val changed = bar != barSlot || second != secondSlot || third != thirdSlot || box != boxSlot ||
             merge?.key != boxMerge?.key || exit != overFolderExit || barFolder != barMerge || strip != stripSpot
         barSlot = bar
         stripSpot = strip
         barMerge = barFolder
         secondSlot = second
+        thirdSlot = third
         boxSlot = box
         boxMerge = merge
         overFolderExit = exit
@@ -11925,6 +11961,7 @@ private class ToolDragController : AppCarry {
         barSlot = null
         barMerge = null
         secondSlot = null
+        thirdSlot = null
         stripSpot = null
         boxSlot = null
         boxMerge = null
@@ -11939,6 +11976,7 @@ private class ToolDragController : AppCarry {
         val bar = barSlot
         val barFolder = barMerge
         val second = secondSlot
+        val third = thirdSlot
         val box = boxSlot
         val merge = boxMerge
         val exit = overFolderExit
@@ -11985,13 +12023,19 @@ private class ToolDragController : AppCarry {
             leaveRows(tool)
             toolbox.onAddToFolder(tool, barFolder)
         } else if (second != null) {
-            // Onto the second toolbar (#1217): off the bar first when that is
-            // where it came from, so a tool moves between the rows rather
-            // than being copied.
+            // Onto the second toolbar (#1217): off the bar or third row first
+            // when that is where it came from, so a tool moves between the rows
+            // rather than being copied.
             if (fromToolbar) onCommit(currentTools - tool)
+            if (fromThird) toolbox.onThirdRowChange(thirdWithoutDragged(tool))
             toolbox.onSecondRowChange(secondWith(tool, second))
+        } else if (third != null) {
+            if (fromToolbar) onCommit(currentTools - tool)
+            if (fromSecond) toolbox.onSecondRowChange(secondWithoutDragged(tool))
+            toolbox.onThirdRowChange(thirdWith(tool, third))
         } else if (bar != null) {
             if (fromSecond) toolbox.onSecondRowChange(secondWithoutDragged(tool))
+            if (fromThird) toolbox.onThirdRowChange(thirdWithoutDragged(tool))
             onCommit(barWith(tool, bar))
         } else if (merge != null) {
             leaveRows(tool)
@@ -12013,7 +12057,7 @@ private class ToolDragController : AppCarry {
             // never draws an arrangement the storage will not agree with.
             onOrderPreview(next)
             if (view != null) toolbox.onFolderOrder(view.id, next) else onOrderCommit(next)
-        } else if ((fromToolbar || fromSecond) && toolboxViewport != null) {
+        } else if ((fromToolbar || fromSecond || fromThird) && toolboxViewport != null) {
             // Off-bar drops unpin only while the toolbox is open (its
             // viewport is registered) — a reorder drag that wanders off the
             // bar with no toolbox in sight just snaps back.
@@ -12021,10 +12065,11 @@ private class ToolDragController : AppCarry {
         }
     }
 
-    /** Takes [tool] off whichever row it was picked up from: the bar or the second toolbar. */
+    /** Takes [tool] off whichever row it was picked up from: the bar, the second toolbar, or the third toolbar. */
     private fun leaveRows(tool: ToolKey) {
         if (fromToolbar) onCommit(currentTools - tool)
         if (fromSecond) toolbox.onSecondRowChange(secondWithoutDragged(tool))
+        if (fromThird) toolbox.onThirdRowChange(thirdWithoutDragged(tool))
     }
 
     /** [secondCurrent] with only the dragged second-toolbar entry removed. */
@@ -12034,6 +12079,16 @@ private class ToolDragController : AppCarry {
             secondCurrent.toMutableList().apply { removeAt(idx) }
         } else {
             secondCurrent - tool
+        }
+    }
+
+    /** [thirdCurrent] with only the dragged third-toolbar entry removed. */
+    private fun thirdWithoutDragged(tool: ToolKey): List<ToolKey> {
+        val idx = fromThirdIndex
+        return if (idx != null && idx in thirdCurrent.indices && thirdCurrent[idx] == tool) {
+            thirdCurrent.toMutableList().apply { removeAt(idx) }
+        } else {
+            thirdCurrent - tool
         }
     }
 
@@ -12051,6 +12106,19 @@ private class ToolDragController : AppCarry {
             if (storedIndex == skipIndex) return@count false
             val centre = secondCentres[storedIndex] ?: return@count false
             if (secondRtl) centre > at.x else centre < at.x
+        }
+    }
+
+    /** Insertion slot on the third toolbar under [at], or null when off it. */
+    private fun thirdSlotAt(at: Offset): Int? {
+        val row = thirdBounds ?: return null
+        val tool = dragging?.takeIf { it !is ToolKey.Folder } ?: return null
+        if (!row.inflate(BarDropReach).contains(at)) return null
+        val skipIndex = if (fromThird) fromThirdIndex else null
+        return thirdVisible.count { (storedIndex, _) ->
+            if (storedIndex == skipIndex) return@count false
+            val centre = thirdCentres[storedIndex] ?: return@count false
+            if (thirdRtl) centre > at.x else centre < at.x
         }
     }
 
@@ -12092,6 +12160,25 @@ private class ToolDragController : AppCarry {
         }
         val successor = shown.getOrNull(slot.coerceIn(0, shown.size))
         val row = secondCurrent.toMutableList()
+        var targetAt = successor?.first ?: row.size
+        if (skipIndex != null && skipIndex in row.indices) {
+            row.removeAt(skipIndex)
+            if (skipIndex < targetAt) targetAt--
+        }
+        row.add(targetAt.coerceIn(0, row.size), tool)
+        return row
+    }
+
+    /** The third toolbar's stored list with [tool] at display slot [slot]; [secondWith]'s rule. */
+    private fun thirdWith(tool: ToolKey, slot: Int): List<ToolKey> {
+        val skipIndex = if (fromThird) fromThirdIndex else null
+        val shown = if (skipIndex != null) {
+            thirdVisible.filterNot { it.first == skipIndex }
+        } else {
+            thirdVisible
+        }
+        val successor = shown.getOrNull(slot.coerceIn(0, shown.size))
+        val row = thirdCurrent.toMutableList()
         var targetAt = successor?.first ?: row.size
         if (skipIndex != null && skipIndex in row.indices) {
             row.removeAt(skipIndex)
@@ -12710,6 +12797,10 @@ private fun DraggableTool(
     fromSecondRow: Boolean = false,
     /** Stored index in the second toolbar when [fromSecondRow] is true, so duplicates drag independently. */
     fromSecondIndex: Int? = null,
+    /** Whether this is a third-toolbar button: a pick-up then comes off that row, not the bar. */
+    fromThirdRow: Boolean = false,
+    /** Stored index in the third toolbar when [fromThirdRow] is true, so duplicates drag independently. */
+    fromThirdIndex: Int? = null,
     /** Whether this is one of the strip's buttons on their row in the toolbox ([StripButtonsRow]). */
     fromStripRow: Boolean = false,
     /**
@@ -12762,6 +12853,7 @@ private fun DraggableTool(
     // Not a key, since every press reads it again.
     val holdActionNow by rememberUpdatedState(holdAction)
     val fromSecondIndexNow by rememberUpdatedState(fromSecondIndex)
+    val fromThirdIndexNow by rememberUpdatedState(fromThirdIndex)
     val swipeUpAction by rememberUpdatedState(onSwipeUp)
     val swipeUpArmed = onSwipeUp != null
     val swipeDownAction by rememberUpdatedState(onSwipeDown)
@@ -12965,9 +13057,11 @@ private fun DraggableTool(
                                         drag.onTrackpadHold(false)
                                     }
                                     drag.start(
-                                        tool, fromToolbar && !fromSecondRow, rootPos, fromSecondRow,
+                                        tool, fromToolbar && !fromSecondRow && !fromThirdRow, rootPos, fromSecondRow,
                                         from = downRoot, fromStripRow = fromStripRow,
                                         fromSecondRowIndex = fromSecondIndexNow,
+                                        fromThirdRow = fromThirdRow,
+                                        fromThirdRowIndex = fromThirdIndexNow,
                                     )
                                 }
                                 // Nothing to move until the finger has travelled:
@@ -14618,6 +14712,98 @@ private fun SecondToolbarRow(
     }
 }
 
+/**
+ * The third toolbar: dedicated to text editing by default, and arranged by
+ * dragging just like [SecondToolbarRow].
+ */
+@Composable
+private fun ThirdToolbarRow(
+    state: KeyboardUiState,
+    onToolTap: (ToolbarTool) -> Unit,
+    drag: ToolDragController,
+) {
+    val behavior = state.settings.toolbarBehavior
+    val spread = behavior.greedy && !behavior.scrollable
+    val labelMaxWidth = LocalKbTheme.current.toolWidthDp.takeIf { behavior.labelsFixedWidth }
+    val visibleEntries: List<Pair<Int, ToolKey>> = behavior.thirdRowTools.mapIndexedNotNull { index, tool ->
+        if (toolShown(tool, state)) index to tool else null
+    }
+    val rtl = toolbarReadsRtl(state)
+    val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    drag.thirdVisible = visibleEntries
+    drag.thirdCurrent = behavior.thirdRowTools
+    drag.thirdRtl = rtl
+    DisposableEffect(drag) {
+        onDispose {
+            drag.thirdBounds = null
+            drag.thirdCentres.clear()
+        }
+    }
+    val dragTool = drag.dragging
+    val ghostSlot = drag.thirdSlot
+    val displayEntries: List<Pair<Int, ToolKey>> = if (dragTool != null && ghostSlot != null) {
+        val draggedIdx = if (drag.draggingFromThird) drag.fromThirdIndex else null
+        val rest = if (draggedIdx != null) {
+            visibleEntries.filterNot { it.first == draggedIdx }
+        } else {
+            visibleEntries
+        }
+        rest.toMutableList().apply { add(ghostSlot.coerceIn(0, size), (draggedIdx ?: -1) to dragTool) }
+    } else {
+        visibleEntries
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(thirdToolbarHeight(state.settings))
+                .onGloballyPositioned { drag.thirdBounds = it.boundsInRoot() }
+                .toolbarHideSwipe(behavior.swipeDownHide)
+                .padding(
+                    top = behavior.paddingTopDp.coerceAtLeast(0).dp,
+                    bottom = behavior.paddingBottomDp.coerceAtLeast(0).dp,
+                )
+                .then(if (spread) Modifier else Modifier.horizontalScroll(rememberScrollState())),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (displayEntries.isEmpty()) {
+                Text(
+                    stringResource(R.string.ime_second_toolbar_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .then(if (spread) Modifier.weight(1f) else Modifier)
+                        .padding(horizontal = 16.dp),
+                )
+            }
+            for ((storedIndex, tool) in displayEntries) {
+                key(storedIndex, tool) {
+                    val cell = if (spread) {
+                        Modifier.weight(1f).fillMaxHeight()
+                    } else {
+                        Modifier.padding(horizontal = 3.dp)
+                    }
+                    PinnedToolCell(
+                        tool = tool,
+                        state = state,
+                        drag = drag,
+                        onToolTap = onToolTap,
+                        cell = cell.onPlaced { drag.thirdCentres.put(storedIndex, it) },
+                        hint = null,
+                        labelMaxWidthDp = labelMaxWidth,
+                        inRow = true,
+                        thirdRow = true,
+                        thirdRowIndex = storedIndex,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** The height of the toolbox's row of the buttons beside the suggestions. */
 private val StripButtonsRowHeight = 46.dp
 
@@ -14745,6 +14931,9 @@ private fun StripButtonsEnd(
 
 /** A second-toolbar button's place in the D-pad ring (#1217), apart from the same tool on the bar or a duplicate on the row. */
 private data class SecondToolbarRingId(val tool: ToolKey, val index: Int)
+
+/** A third-toolbar button's place in the D-pad ring. */
+private data class ThirdToolbarRingId(val tool: ToolKey, val index: Int)
 
 /**
  * The pinned tools in a column down one side of the keys, for a phone on its
@@ -15593,11 +15782,15 @@ private fun PinnedToolCell(
     secondRow: Boolean = false,
     /** Stored index in the second toolbar when [secondRow] is true (-1 for an incoming drop preview). */
     secondRowIndex: Int = -1,
+    /** A third-toolbar button: drags off that row and has a D-pad target of its own. */
+    thirdRow: Boolean = false,
+    /** Stored index in the third toolbar when [thirdRow] is true (-1 for an incoming drop preview). */
+    thirdRowIndex: Int = -1,
 ) {
     // A pinned folder (#1497) holds its place among the tools, and drags and
     // holds as they do, but wears the folder's face.
     if (tool is ToolKey.Folder) {
-        PinnedFolderCell(tool, state, drag, onToolTap, cell, inRow, fadeThis, contentAlpha, secondRow)
+        PinnedFolderCell(tool, state, drag, onToolTap, cell, inRow, fadeThis, contentAlpha, secondRow, thirdRow)
         return
     }
     val customizing = state.panel == PanelMode.TOOLBOX
@@ -15702,6 +15895,8 @@ private fun PinnedToolCell(
             holdDelayMs = state.settings.toolbarBehavior.holdDelayMs,
             fromSecondRow = secondRow,
             fromSecondIndex = if (secondRow && secondRowIndex >= 0) secondRowIndex else null,
+            fromThirdRow = thirdRow,
+            fromThirdIndex = if (thirdRow && thirdRowIndex >= 0) thirdRowIndex else null,
             settingsOnLift = customizing,
         ) { dragModifier ->
             val paint = if (pinnedColors) toolAccentPaint(tool, state.settings) else null
@@ -15725,7 +15920,9 @@ private fun PinnedToolCell(
                 ghost = tool == drag.dragging && when {
                     secondRow -> (drag.draggingFromSecond && secondRowIndex == drag.fromSecondIndex) ||
                         (!drag.draggingFromSecond && drag.secondSlot != null && secondRowIndex == -1)
-                    else -> !drag.draggingFromSecond && !drag.draggingFromStrip || drag.barSlot != null
+                    thirdRow -> (drag.draggingFromThird && thirdRowIndex == drag.fromThirdIndex) ||
+                        (!drag.draggingFromThird && drag.thirdSlot != null && thirdRowIndex == -1)
+                    else -> (!drag.draggingFromSecond && !drag.draggingFromThird && !drag.draggingFromStrip) || drag.barSlot != null
                 },
                 wide = true,
                 hint = hint,
@@ -15743,7 +15940,13 @@ private fun PinnedToolCell(
                     .panelOrigin()
                     .then(
                         if (dpadRing) {
-                            Modifier.dpadTarget(if (secondRow) SecondToolbarRingId(tool, secondRowIndex) else tool.tool ?: tool) {
+                            Modifier.dpadTarget(
+                                when {
+                                    secondRow -> SecondToolbarRingId(tool, secondRowIndex)
+                                    thirdRow -> ThirdToolbarRingId(tool, thirdRowIndex)
+                                    else -> tool.tool ?: tool
+                                },
+                            ) {
                                 drag.tap(tool, onToolTap)
                             }
                         } else {
@@ -16880,7 +17083,11 @@ private fun ToolboxTopHeader(
         // next app reads as the drag being lost.
         // The second toolbar is a drop target too while it is on (#1217).
         val dragHint = stringResource(
-            if (state.settings.toolbarBehavior.secondRow) R.string.ime_toolbox_hint_drag_second else R.string.ime_toolbox_hint_drag,
+            if (state.settings.toolbarBehavior.secondRow || state.settings.toolbarBehavior.thirdRow) {
+                R.string.ime_toolbox_hint_drag_second
+            } else {
+                R.string.ime_toolbox_hint_drag
+            },
         )
         Text(
             if (activeMode != null) {
@@ -17262,6 +17469,7 @@ private fun PinnedFolderCell(
     fadeThis: Boolean,
     contentAlpha: () -> Float,
     secondRow: Boolean,
+    thirdRow: Boolean = false,
 ) {
     val folder = state.settings.toolbox.folders.folderById(tool.id) ?: return
     val motion = !state.settings.reduceMotion
@@ -17285,6 +17493,7 @@ private fun PinnedFolderCell(
             dragEnabled = state.settings.toolbarBehavior.dragToRearrange,
             holdDelayMs = state.settings.toolbarBehavior.holdDelayMs,
             fromSecondRow = secondRow,
+            fromThirdRow = thirdRow,
             settingsOnLift = customizing,
         ) { dragModifier ->
             PinnedFolderButton(
@@ -17697,6 +17906,7 @@ internal fun fullBleedHiddenRows(
         // leaves it on screen.
         (if (stickerRowHeld(state) && state.panel != PanelMode.EMOJI) StickerTrayHeight else 0.dp) +
         (if (secondToolbarShown(state)) secondToolbarHeight(state.settings) else 0.dp) +
+        (if (thirdToolbarShown(state)) thirdToolbarHeight(state.settings) else 0.dp) +
         // The macro row is state-driven, so unlike the on-demand tools row it
         // can be counted: whether it is on screen is in the ui state this
         // function already has.
@@ -17724,6 +17934,7 @@ internal fun clipboardSearchKeptRows(state: KeyboardUiState): Dp {
         (if (fancyStyleFor(state) != null) FancyRowHeight else 0.dp) +
         (if (state.settings.rows.dictionaryBarEnabled) DictionaryRowHeight else 0.dp) +
         (if (secondToolbarShown(state)) secondToolbarHeight(state.settings) else 0.dp) +
+        (if (thirdToolbarShown(state)) thirdToolbarHeight(state.settings) else 0.dp) +
         (if (stickerRowHeld(state)) StickerTrayHeight else 0.dp)
 }
 
@@ -17977,12 +18188,14 @@ internal fun toolPanelHeight(
     // The second toolbar (#1217) stays through the two searches, so it is
     // still around the panel there, as long as nothing full-bleed took it.
     val secondStays = rowsStandIn && !barFullBleed(state) && secondToolbarShown(state)
+    val thirdStays = rowsStandIn && !barFullBleed(state) && thirdToolbarShown(state)
     // So does the sticker row kept steady, and over the emoji panel, which
     // [fullBleedHiddenRows] leaves it out for.
     val stickerStays = stickerRowHeld(state) &&
         (state.panel == PanelMode.EMOJI || (rowsStandIn && !barFullBleed(state)))
     val around = (if (rowsStandIn) 0.dp else fullBleedHiddenRows(state, macroRowAtPanelOpen(state))) +
         (if (secondStays) secondToolbarHeight(state.settings) else 0.dp) +
+        (if (thirdStays) thirdToolbarHeight(state.settings) else 0.dp) +
         (if (stickerStays) StickerTrayHeight else 0.dp) +
         (if (keyRowsUnderPanel(state)) keyRowsHeight(state) + captureStripHeight(state) else 0.dp) +
         bottomPaddingDp(state.settings).dp
@@ -18295,7 +18508,9 @@ private val CaptureEditTools = setOf(
     ToolbarTool.PASTE, ToolbarTool.COPY, ToolbarTool.CUT, ToolbarTool.CLEAR_FIELD,
     ToolbarTool.SELECT_ALL, ToolbarTool.SELECT_MODE,
     ToolbarTool.CURSOR_LEFT, ToolbarTool.CURSOR_RIGHT, ToolbarTool.CURSOR_UP, ToolbarTool.CURSOR_DOWN,
-    ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END, ToolbarTool.CURSOR_WORD_LEFT, ToolbarTool.CURSOR_WORD_RIGHT,
+    ToolbarTool.CURSOR_HOME, ToolbarTool.CURSOR_END, ToolbarTool.CURSOR_DOC_START, ToolbarTool.CURSOR_DOC_END,
+    ToolbarTool.CURSOR_WORD_LEFT, ToolbarTool.CURSOR_WORD_RIGHT,
+    ToolbarTool.DELETE, ToolbarTool.NEW_LINE,
     ToolbarTool.LANGUAGE, ToolbarTool.LANGUAGE_LAYOUT, ToolbarTool.INCOGNITO, ToolbarTool.AUTOCORRECT,
 )
 
@@ -18798,7 +19013,7 @@ private fun KeyboardBody(
                 val splitHalves = rememberSplitBarHalves(LocalSplitGapCutout.current)
                 Column(
                     modifier = Modifier.barRowFill(
-                        if (row == BarRow.TOOLS || row == BarRow.SECOND_TOOLBAR) toolsFill else barFill,
+                        if (row == BarRow.TOOLS || row == BarRow.SECOND_TOOLBAR || row == BarRow.THIRD_TOOLBAR) toolsFill else barFill,
                     )
                         .then(splitHalves?.modifier ?: Modifier)
                         .duetBarTouch(state, onGesturePreview)
@@ -19088,6 +19303,9 @@ private fun KeyboardBody(
                         // nothing more, so hiding it there shrank the board.
                         BarRow.SECOND_TOOLBAR -> if (secondToolbarShown(state) && !fullBleed) {
                             SecondToolbarRow(state, onToolTap, drag)
+                        }
+                        BarRow.THIRD_TOOLBAR -> if (thirdToolbarShown(state) && !fullBleed) {
+                            ThirdToolbarRow(state, onToolTap, drag)
                         }
                         // Write a clip's box on a row of its own (#1635). It
                         // comes and goes in the held frame the macro row does.
@@ -20262,8 +20480,11 @@ private fun DragScopeLabel(
             // The second toolbar is the same in every mode, so a drop there
             // is not the mode's alone; the pill says so rather than promise it.
             stringResource(
-                if (state.settings.toolbarBehavior.secondRow) R.string.ime_toolbox_drag_scope_mode_second
-                else R.string.ime_toolbox_drag_scope_mode,
+                if (state.settings.toolbarBehavior.secondRow || state.settings.toolbarBehavior.thirdRow) {
+                    R.string.ime_toolbox_drag_scope_mode_second
+                } else {
+                    R.string.ime_toolbox_drag_scope_mode
+                },
                 mode.name,
             )
         } else {
@@ -26564,7 +26785,7 @@ private fun ToolDragGhost(tool: ToolKey, drag: ToolDragController, bodyOrigin: O
     // one gesture.
     val pillToolbox = state.panel == PanelMode.TOOLBOX &&
         state.settings.toolbox.layout == ToolboxLayout.PILLS
-    val asPill = pillToolbox && drag.barSlot == null && drag.secondSlot == null && drag.stripSpot == null
+    val asPill = pillToolbox && drag.barSlot == null && drag.secondSlot == null && drag.thirdSlot == null && drag.stripSpot == null
     // As wide as the cell it is heading for, so the preview is the real
     // footprint; the cell size is whatever the grid last measured, and
     // a fallback covers the frame before it has.
@@ -30972,6 +31193,20 @@ internal fun secondToolbarTools(state: KeyboardUiState): List<ToolKey> =
 internal fun secondToolbarShown(state: KeyboardUiState): Boolean =
     state.settings.toolbarBehavior.secondRow && !barLockHidden(state)
 
+/** The third toolbar's height: its own height when set, otherwise the toolbar's. */
+internal fun thirdToolbarHeight(settings: KeyboardSettings): Dp {
+    val own = settings.toolbarBehavior.thirdRowHeightDp
+    return if (own > 0) paddedBarHeight(settings, own) else paddedToolbarHeight(settings)
+}
+
+/** The third toolbar's tools that can draw here, in its order. */
+internal fun thirdToolbarTools(state: KeyboardUiState): List<ToolKey> =
+    state.settings.toolbarBehavior.thirdRowTools.filter { toolShown(it, state) }
+
+/** Whether the third toolbar has a row on screen, panels aside. */
+internal fun thirdToolbarShown(state: KeyboardUiState): Boolean =
+    state.settings.toolbarBehavior.thirdRow && !barLockHidden(state)
+
 /**
  * The user's toolbar top and bottom padding (#208), for a row sized with
  * [topBarHeight]. Applied inside that height, so the row's content keeps
@@ -31317,6 +31552,8 @@ data class ToolboxCallbacks(
     val onPluginSettings: (String) -> Unit = {},
     /** The second toolbar's tools after a drop on, off or along it (#1217). */
     val onSecondRowChange: (List<ToolKey>) -> Unit = {},
+    /** The third toolbar's tools after a drop on, off or along it. */
+    val onThirdRowChange: (List<ToolKey>) -> Unit = {},
     /** The buttons beside the suggestions after a drop on, off or along their row in the toolbox. */
     val onStripButtonsChange: (StripButtons) -> Unit = {},
     /** The toolbox's own page in Settings: the toolbox button's hold by default (#1516). */
@@ -31439,7 +31676,8 @@ internal fun visibleToolboxTools(state: KeyboardUiState): List<ToolKey> {
     // place, so a drag has one cell to start from.
     val pinned = state.settings.toolbarTools.toSet() +
         (if (mediaAutoPinned(state)) setOf(ToolbarTool.MEDIA_CONTROL.key) else emptySet()) +
-        (if (state.settings.toolbarBehavior.secondRow) state.settings.toolbarBehavior.secondRowTools else emptyList())
+        (if (state.settings.toolbarBehavior.secondRow) state.settings.toolbarBehavior.secondRowTools else emptyList()) +
+        (if (state.settings.toolbarBehavior.thirdRow) state.settings.toolbarBehavior.thirdRowTools else emptyList())
     val hidden = state.settings.toolbox.hiddenTools
     return state.settings.toolboxOrder.filter {
         it !in pinned && it !in hidden && toolShown(it, state)

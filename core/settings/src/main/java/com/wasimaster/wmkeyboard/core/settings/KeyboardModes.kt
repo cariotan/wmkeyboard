@@ -41,7 +41,7 @@ import kotlinx.serialization.json.jsonArray
  * still decodes an order written by a newer one.
  */
 enum class BarRow {
-    TOPBAR, EMOJI, SYMBOL, FANCY, TOOLS, DICTIONARY, MACROS, STICKERS, RECENT, SECOND_TOOLBAR, CLIP_WRITE, KEYBOARD,
+    TOPBAR, EMOJI, SYMBOL, FANCY, TOOLS, DICTIONARY, MACROS, STICKERS, RECENT, SECOND_TOOLBAR, THIRD_TOOLBAR, CLIP_WRITE, KEYBOARD,
 }
 
 /**
@@ -76,7 +76,7 @@ enum class BarRow {
  */
 val DefaultBarOrder: List<BarRow> = listOf(
     BarRow.STICKERS, BarRow.EMOJI, BarRow.TOOLS, BarRow.MACROS, BarRow.CLIP_WRITE, BarRow.RECENT, BarRow.TOPBAR,
-    BarRow.SECOND_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
+    BarRow.SECOND_TOOLBAR, BarRow.THIRD_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
 )
 
 /**

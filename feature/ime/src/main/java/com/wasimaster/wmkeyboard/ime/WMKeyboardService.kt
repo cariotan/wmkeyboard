@@ -25781,6 +25781,7 @@ open class WMKeyboardService : InputMethodService() {
         hardwareShift: Boolean? = null,
         ignoreShift: Boolean = false,
         heldShift: Boolean = false,
+        alwaysNewline: Boolean = false,
     ) {
         // An accent no letter came for goes in on its own ahead of the Enter.
         typeArmedAccent()
@@ -25832,7 +25833,7 @@ open class WMKeyboardService : InputMethodService() {
         val shifted = !ignoreShift && (hardwareShift ?: (heldShift || state.softShiftForcesNewline))
         // The field's action on the key's hold is the one Enter that skips this
         // ([ignoreShift]), under a mode's line break as under a shift's.
-        val forceNewline = (shifted && state.settings.layoutBehavior.shiftEnterNewline) ||
+        val forceNewline = alwaysNewline || (shifted && state.settings.layoutBehavior.shiftEnterNewline) ||
             (!ignoreShift && state.settings.layoutBehavior.enterAlwaysNewline)
         // Same decoder that labels the key, so Enter always does what the
         // key is drawing — including an app's own actionId behind a custom
@@ -46487,6 +46488,10 @@ open class WMKeyboardService : InputMethodService() {
             ToolbarTool.CURSOR_DOWN -> onCursorTool(TextEditAction.DOWN)
             ToolbarTool.CURSOR_HOME -> onCursorTool(TextEditAction.HOME)
             ToolbarTool.CURSOR_END -> onCursorTool(TextEditAction.END)
+            ToolbarTool.CURSOR_DOC_START -> onCursorTool(TextEditAction.DOC_START)
+            ToolbarTool.CURSOR_DOC_END -> onCursorTool(TextEditAction.DOC_END)
+            ToolbarTool.DELETE -> onTextEdit(TextEditAction.BACKSPACE)
+            ToolbarTool.NEW_LINE -> onEnter(alwaysNewline = true)
             ToolbarTool.PAGE_UP -> onCursorTool(TextEditAction.PAGE_UP)
             ToolbarTool.PAGE_DOWN -> onCursorTool(TextEditAction.PAGE_DOWN)
             ToolbarTool.SELECT_WORD -> onTextEdit(TextEditAction.SELECT_WORD)
@@ -59272,6 +59277,7 @@ open class WMKeyboardService : InputMethodService() {
         onPluginTool = ::onPluginToolTap,
         onPluginSettings = { id -> openRoute("plugin/$id") },
         onSecondRowChange = ::onSecondToolbarToolsChange,
+        onThirdRowChange = ::onThirdToolbarToolsChange,
         onStripButtonsChange = ::onStripButtonsChange,
         onToolboxSettings = { openRoute("appearance/toolbox") },
         // The grid's "+" (#1475): the page that puts left-out tools back.
@@ -75377,6 +75383,12 @@ open class WMKeyboardService : InputMethodService() {
     fun onSecondToolbarToolsChange(tools: List<com.wasimaster.wmkeyboard.core.settings.ToolKey>) {
         vibrate()
         serviceScope.launch { settingsRepository.setSecondToolbarTools(tools) }
+    }
+
+    /** The third toolbar's tools after a drag. */
+    fun onThirdToolbarToolsChange(tools: List<com.wasimaster.wmkeyboard.core.settings.ToolKey>) {
+        vibrate()
+        serviceScope.launch { settingsRepository.setThirdToolbarTools(tools) }
     }
 
     /** The buttons beside the suggestions after a drag on their row in the toolbox. */
