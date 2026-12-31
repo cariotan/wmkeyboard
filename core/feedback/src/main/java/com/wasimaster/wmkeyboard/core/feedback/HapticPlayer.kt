@@ -102,6 +102,89 @@ object HapticPlayer {
     }
 
     /**
+     * Rate-limited [playScaled] for settings UIs: previews an independent
+     * percentage-scaled haptic (e.g. for the suggestion bar).
+     */
+    fun previewScaled(
+        context: Context,
+        style: HapticStyle,
+        amplitude: Int,
+        durationMs: Int,
+        strengthPercent: Int,
+        view: View? = null,
+    ) {
+        if (strengthPercent == 0) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastPreviewAt < PREVIEW_GAP_MS) return
+        lastPreviewAt = now
+        playScaled(context, style, amplitude, durationMs, strengthPercent, view)
+    }
+
+    /** Maps a 1..100 strength percentage to Android's 1..255 amplitude range. */
+    fun scaledAmplitude(strengthPercent: Int): Int =
+        (strengthPercent.coerceIn(1, 100) * 255 / 100).coerceIn(1, 255)
+
+    /** Fallback pulse duration in ms (5..40) for motors without amplitude control. */
+    fun scaledDurationMs(strengthPercent: Int): Int =
+        (5 + strengthPercent.coerceIn(1, 100) * 35 / 100).coerceIn(5, 40)
+
+    /**
+     * Plays a haptic whose strength can be overridden independently of the
+     * main key-press haptic via [strengthPercent]:
+     * - `< 0`: same as key press ([play] with the caller's [style]/[amplitude]/[durationMs]).
+     * - `0`: silent (no vibration).
+     * - `1..100`: scales the vibration strength using [HapticStyle.SHARP] when
+     *   supported (unless [style] is [HapticStyle.CUSTOM]), or a scaled one-shot
+     *   otherwise so strength changes are felt regardless of the chosen key style.
+     */
+    @Suppress("DEPRECATION")
+    fun playScaled(
+        context: Context,
+        style: HapticStyle,
+        amplitude: Int,
+        durationMs: Int,
+        strengthPercent: Int,
+        view: View? = null,
+        respectSystemSetting: Boolean = false,
+        asHardwareFeedback: Boolean = true,
+    ) {
+        if (strengthPercent < 0) {
+            play(context, style, amplitude, durationMs, view, respectSystemSetting, asHardwareFeedback)
+            return
+        }
+        if (strengthPercent == 0) return
+        if (respectSystemSetting && !systemTouchFeedbackOn(context)) return
+        val targetAmplitude = scaledAmplitude(strengthPercent)
+        val vibrator = vibratorFor(context)
+        val useSharp = style != HapticStyle.CUSTOM &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+        if (useSharp) {
+            play(
+                context,
+                HapticStyle.SHARP,
+                targetAmplitude,
+                durationMs,
+                view,
+                respectSystemSetting = respectSystemSetting,
+                asHardwareFeedback = asHardwareFeedback,
+            )
+        } else {
+            val hasAmp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
+            val targetDuration = if (hasAmp) durationMs else scaledDurationMs(strengthPercent)
+            play(
+                context,
+                HapticStyle.CUSTOM,
+                targetAmplitude,
+                targetDuration,
+                view,
+                respectSystemSetting = respectSystemSetting,
+                asHardwareFeedback = asHardwareFeedback,
+            )
+        }
+    }
+
+    /**
      * Delegates to the platform key haptic. Returns false when the motor was
      * not driven (no such effect, or the view is detached) so the caller can
      * fall back to a direct vibrator effect. The IGNORE flags fire the buzz

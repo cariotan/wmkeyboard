@@ -10048,7 +10048,7 @@ open class WMKeyboardService : InputMethodService() {
         if (_uiState.value.suggestions !== offer.shown || composing.isNotEmpty() || candidate !in offer.shown) return false
         val ic = currentInputConnection ?: return false
         if (ic.getTextBeforeCursor(offer.character.length, 0)?.toString() != offer.character) return false
-        vibrate()
+        vibrateSuggestionBar()
         if (candidate != offer.character) {
             ic.beginBatchEdit()
             ic.deleteSurroundingText(offer.character.length, 0)
@@ -19108,10 +19108,10 @@ open class WMKeyboardService : InputMethodService() {
         val target = state.captureTarget() ?: return
         if (!state.offersWords(target)) {
             // A strip with no words holds only a snippet's chips (#413).
-            if (captureSnippetChipPick(target, word)) vibrate()
+            if (captureSnippetChipPick(target, word)) vibrateSuggestionBar()
             return
         }
-        vibrate()
+        vibrateSuggestionBar()
         clearStrictModeFeedback()
         captureTypedWord = null
         if (target == CaptureTarget.WORD_SPELL) {
@@ -36780,7 +36780,7 @@ open class WMKeyboardService : InputMethodService() {
         // A keypad sum's chip: its answer replaces the number it started from,
         // once that number is checked to still be there.
         if (keypadSum != null) {
-            vibrate()
+            vibrateSuggestionBar()
             applyKeypadSum()
             return
         }
@@ -36871,7 +36871,7 @@ open class WMKeyboardService : InputMethodService() {
     /** Types a chip's [insert] over the [span] characters before the caret. */
     private fun typeSmartAnswer(hit: SmartSuggest.SmartHit, insert: String, span: Int) {
         stopVoiceForManualInput()
-        vibrate()
+        vibrateSuggestionBar()
         val ic = currentInputConnection ?: return
         ic.beginBatchEdit()
         commitComposing(ic, autocorrect = false)
@@ -40217,7 +40217,7 @@ open class WMKeyboardService : InputMethodService() {
         }
         // The same tick a word picked from the strip gets in onSuggestionTapped,
         // which a conversion pick never passes through (#710).
-        vibrate()
+        vibrateSuggestionBar()
         // The strip is filled off the main thread and can be a keystroke
         // behind the buffer. A position is only good for the list it came
         // from, so it is trusted while the buffer's own ranking still has this
@@ -40270,7 +40270,7 @@ open class WMKeyboardService : InputMethodService() {
         val list = composer.candidates(typed, CANDIDATE_GRID_LIMIT)
         val at = composerIndex.takeIf { list.getOrNull(it) == candidate } ?: list.indexOf(candidate)
         if (at < 0) return
-        vibrate()
+        vibrateSuggestionBar()
         // 以词定字: one character of the word, for the whole word's reading.
         if (adjustment == CandidateAdjustment.FIRST_CHARACTER || adjustment == CandidateAdjustment.LAST_CHARACTER) {
             val ic = currentInputConnection ?: return
@@ -40418,7 +40418,7 @@ open class WMKeyboardService : InputMethodService() {
         noSpaceEndToArm()
         replacedGlideShape = null
         stopVoiceForManualInput()
-        vibrate()
+        vibrateSuggestionBar()
         notePhoneticPick(suggestion)
         // Typing at the word Shift re-cased, as a tap or a swipe there is (#1768).
         recaseSpan = null
@@ -70841,7 +70841,7 @@ open class WMKeyboardService : InputMethodService() {
     fun onSuggestionHeld(word: String) {
         val trimmed = word.trim()
         if (trimmed.isEmpty()) return
-        vibrate()
+        vibrateSuggestionBar()
         stopSuggesting(trimmed)
         val target = blacklistTarget(_uiState.value)
         serviceScope.launch { settingsRepository.addSuggestionBlacklistWord(trimmed, target) }
@@ -70948,7 +70948,7 @@ open class WMKeyboardService : InputMethodService() {
      * why, rather than a button that silently does nothing.
      */
     private fun onRetypeButton() {
-        vibrate()
+        vibrateSuggestionBar()
         val message = when {
             retypeSpent() -> R.string.ime_retype_button_spent
             !retypeWord() -> R.string.ime_retype_button_nothing
@@ -72382,7 +72382,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     fun onEmojiSuggestionTapped(emoji: String, held: Boolean = false) {
-        vibrate()
+        vibrateSuggestionBar()
         val ic = currentInputConnection ?: return
         lastGestureWord = null
         val word = composing.toString()
@@ -72715,7 +72715,7 @@ open class WMKeyboardService : InputMethodService() {
      */
     fun onClipboardEntityTapped(entity: com.wasimaster.wmkeyboard.core.clipboard.ClipEntity) {
         if (!isClipboardAccessible()) return
-        vibrate()
+        vibrateSuggestionBar()
         // Asked for as a clip of its own rather than typed (#472). Copied like
         // anything else, so it's filed in the history and is what the next
         // paste gives, and it stays in the keyboard while copies are private.
@@ -73023,7 +73023,7 @@ open class WMKeyboardService : InputMethodService() {
      */
     fun onFieldClipPaste(item: com.wasimaster.wmkeyboard.core.clipboard.ClipItem) {
         if (!isClipboardAccessible() || !item.kind.isTextual || item.sensitive) return
-        vibrate()
+        vibrateSuggestionBar()
         if (!captureTyped(item.text) || captureRefused) return
         if (_uiState.value.clipboardSuggestion?.id == item.id) {
             spentChipClipId = item.id
@@ -78474,10 +78474,13 @@ open class WMKeyboardService : InputMethodService() {
         Process.THREAD_PRIORITY_URGENT_DISPLAY,
     ).apply { start() }
     private val feedbackPlayer = Handler(feedbackPlayerThread.looper)
+    private var pendingVibrateSuggestionBar = false
     private val deferredVibrate = Runnable {
         vibratePending = false
+        val suggestionBar = pendingVibrateSuggestionBar
+        pendingVibrateSuggestionBar = false
         lastVibrateAt = SystemClock.uptimeMillis()
-        doVibrate()
+        doVibrate(suggestionBar = suggestionBar)
     }
 
     private fun vibrate(target: KeySoundTarget = KeySoundTarget.DEFAULT) {
@@ -78488,18 +78491,29 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /**
+     * Feedback for suggestion bar taps: plays the key sound as usual, and
+     * scales (or mutes) the vibration by [HapticSettings.suggestionBarStrength].
+     */
+    private fun vibrateSuggestionBar(target: KeySoundTarget = KeySoundTarget.DEFAULT) {
+        playKeySound(target = target)
+        vibrateOnly(suggestionBar = true)
+    }
+
+    /**
      * Haptic without the key sound — for cues that are not a keypress, like
      * an emoji long-press opening its popup. The click sound there would say
      * "emoji inserted", which is exactly what did not happen.
      */
-    private fun vibrateOnly() {
+    private fun vibrateOnly(suggestionBar: Boolean = false) {
+        if (suggestionBar && _uiState.value.settings.haptics.suggestionBarStrength == 0) return
         val now = SystemClock.uptimeMillis()
         val wait = MIN_HAPTIC_GAP_MS - (now - lastVibrateAt)
         if (wait <= 0) {
             lastVibrateAt = now
-            doVibrate()
+            doVibrate(suggestionBar = suggestionBar)
         } else if (!vibratePending) {
             vibratePending = true
+            pendingVibrateSuggestionBar = suggestionBar
             feedbackHandler.postDelayed(deferredVibrate, wait)
         }
     }
@@ -78705,11 +78719,12 @@ open class WMKeyboardService : InputMethodService() {
             },
         )
 
-    private fun doVibrate() {
+    private fun doVibrate(suggestionBar: Boolean = false) {
         val settings = _uiState.value.settings
         if (!settings.haptics.enabled) return
         if (settings.feedback.hapticsRespectDnd && dndActive) return
         val haptics = settings.haptics
+        if (suggestionBar && haptics.suggestionBarStrength == 0) return
         val view = inputRootView
         val respectSystem = settings.feedback.respectSystemTouchFeedback
         val asHardware = settings.feedback.hapticsAsHardwareFeedback
@@ -78719,15 +78734,28 @@ open class WMKeyboardService : InputMethodService() {
         // Guarded for the key sound's reason, just above playKeySound's post.
         feedbackPlayer.post {
             runCatching {
-                HapticPlayer.play(
-                    this,
-                    haptics.style,
-                    haptics.amplitude,
-                    haptics.strengthMs,
-                    view,
-                    respectSystemSetting = respectSystem,
-                    asHardwareFeedback = asHardware,
-                )
+                if (suggestionBar && haptics.suggestionBarStrength > 0) {
+                    HapticPlayer.playScaled(
+                        this,
+                        haptics.style,
+                        haptics.amplitude,
+                        haptics.strengthMs,
+                        haptics.suggestionBarStrength,
+                        view,
+                        respectSystemSetting = respectSystem,
+                        asHardwareFeedback = asHardware,
+                    )
+                } else {
+                    HapticPlayer.play(
+                        this,
+                        haptics.style,
+                        haptics.amplitude,
+                        haptics.strengthMs,
+                        view,
+                        respectSystemSetting = respectSystem,
+                        asHardwareFeedback = asHardware,
+                    )
+                }
             }.onFailure { DebugLog.e("feedback", "haptic failed", it) }
         }
     }

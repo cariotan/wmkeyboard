@@ -698,6 +698,7 @@ internal object SettingsRowIcons {
         put(R.string.keypress_haptics_title) { Icons.Outlined.Vibration }
         put(R.string.keypress_haptic_strength_title) { Icons.Outlined.Vibration }
         put(R.string.keypress_haptic_intensity_title) { Icons.Outlined.GraphicEq }
+        put(R.string.keypress_haptic_suggestion_bar_strength_title) { Icons.Outlined.Vibration }
         put(R.string.keypress_long_press_haptics_title) { Icons.Outlined.TouchApp }
         put(R.string.keypress_long_press_release_title) { Icons.Outlined.TouchApp }
         put(R.string.keypress_cursor_haptics_title) { Icons.Outlined.SpaceBar }

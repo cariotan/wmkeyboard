@@ -1127,6 +1127,40 @@ internal fun KeyPressHapticsSettings(
                 scope.launch { repository.setHapticAmplitude(it.toInt()) }
             }
         }
+        item(visible = hapticsOn, level = SettingLevel.STANDARD) {
+            val sameAsKeys = stringResource(R.string.keypress_haptic_suggestion_bar_same_as_keys)
+            val offLabel = stringResource(R.string.keypress_haptic_suggestion_bar_off)
+            SliderSetting(
+                R.string.keypress_haptic_suggestion_bar_strength_title,
+                subtitle = stringResource(R.string.keypress_haptic_suggestion_bar_strength_subtitle),
+                value = settings.watch { it.haptics.suggestionBarStrength }.toFloat(),
+                range = -1f..100f,
+                display = {
+                    val v = it.roundToInt()
+                    when {
+                        v < 0 -> sameAsKeys
+                        v == 0 -> offLabel
+                        else -> context.safeString(R.string.keypress_value_percent, v)
+                    }
+                },
+                info = stringResource(R.string.keypress_haptic_suggestion_bar_strength_info),
+                default = SettingsDefaults.haptics.suggestionBarStrength.toFloat(),
+                typed = false,
+                preview = {
+                    val haptics = settings.value.haptics
+                    HapticPlayer.previewScaled(
+                        context,
+                        haptics.style,
+                        haptics.amplitude,
+                        haptics.strengthMs,
+                        it.roundToInt(),
+                        view,
+                    )
+                },
+            ) {
+                scope.launch { repository.setHapticSuggestionBarStrength(it.roundToInt()) }
+            }
+        }
         item(level = SettingLevel.STANDARD) {
             ToggleSetting(
                 R.string.keypress_long_press_haptics_title,

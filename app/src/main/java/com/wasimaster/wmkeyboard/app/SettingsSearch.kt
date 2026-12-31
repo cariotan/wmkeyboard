@@ -1115,6 +1115,7 @@ private fun SearchStrings.keypressHapticsRows(): List<SettingsSearchEntry> {
         row(R.string.keypress_haptics_title, R.string.keypress_haptics_subtitle, weight = EntryWeight.PRIMARY),
         row(R.string.keypress_haptic_strength_title, R.string.keypress_haptic_strength_subtitle),
         row(R.string.keypress_haptic_intensity_title, R.string.keypress_haptic_intensity_subtitle),
+        row(R.string.keypress_haptic_suggestion_bar_strength_title, R.string.keypress_haptic_suggestion_bar_strength_subtitle),
         row(R.string.keypress_long_press_haptics_title, R.string.keypress_long_press_haptics_subtitle),
         row(R.string.keypress_long_press_release_title, R.string.keypress_long_press_release_subtitle),
         row(R.string.keypress_cursor_haptics_title, R.string.keypress_cursor_haptics_subtitle),

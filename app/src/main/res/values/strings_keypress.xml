@@ -23,6 +23,12 @@
     <string name="keypress_haptic_intensity_subtitle">Vibration amplitude for each key press</string>
     <string name="keypress_haptic_intensity_info">This sets how hard the keyboard drives the vibration motor, from 1 to 255.\n\nFor Sharp it scales the hardware click primitive. The length stays fixed and only the strength changes.\n\nFor Custom it works only on devices whose vibration motor supports amplitude control. On other devices only the duration above has an effect.\n\nThe system \"Touch feedback\" vibration setting also scales the final strength.</string>
 
+    <string name="keypress_haptic_suggestion_bar_strength_title">Suggestion bar haptic strength</string>
+    <string name="keypress_haptic_suggestion_bar_strength_subtitle">Set a separate vibration strength for suggestion bar taps</string>
+    <string name="keypress_haptic_suggestion_bar_strength_info" formatted="false">Sets the vibration strength when you tap words or chips on the suggestion bar, independently of the keys.\n\nAt the far left it matches your key press haptic. Set it to Off to silence suggestion bar vibration, or drag between 1% and 100% for a lighter or stronger buzz.</string>
+    <string name="keypress_haptic_suggestion_bar_same_as_keys">Same as keys</string>
+    <string name="keypress_haptic_suggestion_bar_off">Off</string>
+
     <string name="keypress_long_press_haptics_title">Press and hold haptics</string>
     <string name="keypress_long_press_haptics_subtitle">Vibrate when a press and hold starts</string>
     <string name="keypress_long_press_haptics_info">The keyboard vibrates a second time when a press and hold starts. This happens when the popup of alternate characters opens, or when a press and hold action runs. It tells your finger that it can lift.\n\nDelete and space do not change. Their key repeat already vibrates on each repeat.</string>

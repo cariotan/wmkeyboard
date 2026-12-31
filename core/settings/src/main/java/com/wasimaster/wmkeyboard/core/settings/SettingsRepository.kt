@@ -1501,7 +1501,18 @@ data class HapticSettings(
      * the caret moves silently while every other key keeps its vibration.
      */
     val onCursorMove: Boolean = true,
-)
+    /**
+     * Independent haptic strength for suggestion bar taps:
+     * - `-1` ([SUGGESTION_BAR_STRENGTH_SAME]): follow the key press haptic style & strength.
+     * - `0`: no vibration on suggestion bar taps.
+     * - `1..100`: independent haptic strength percentage.
+     */
+    val suggestionBarStrength: Int = SUGGESTION_BAR_STRENGTH_SAME,
+) {
+    companion object {
+        const val SUGGESTION_BAR_STRENGTH_SAME = -1
+    }
+}
 
 /**
  * The layouts the language switcher stops at: [KeyboardSettings.enabledLayoutIds]
@@ -14787,6 +14798,8 @@ class SettingsRepository(private val context: Context) {
         private val HAPTIC_ON_LONG_PRESS = booleanPreferencesKey("haptic_on_long_press")
         private val HAPTIC_ON_LONG_PRESS_RELEASE = booleanPreferencesKey("haptic_on_long_press_release")
         private val HAPTIC_ON_CURSOR_MOVE = booleanPreferencesKey("haptic_on_cursor_move")
+        private val HAPTIC_SUGGESTION_BAR_STRENGTH =
+            intPreferencesKey("haptic_suggestion_bar_strength")
         private val FEEDBACK_VIBRATE_SPACE = booleanPreferencesKey("feedback_vibrate_space")
         private val FEEDBACK_VIBRATE_DELETE_SWIPE = booleanPreferencesKey("feedback_vibrate_delete_swipe")
         private val FEEDBACK_VIBRATE_REPEAT = booleanPreferencesKey("feedback_vibrate_repeat")
@@ -17504,6 +17517,9 @@ class SettingsRepository(private val context: Context) {
             onLongPressRelease = p[HAPTIC_ON_LONG_PRESS_RELEASE]
                 ?: defaults.haptics.onLongPressRelease,
             onCursorMove = p[HAPTIC_ON_CURSOR_MOVE] ?: defaults.haptics.onCursorMove,
+            suggestionBarStrength = (p[HAPTIC_SUGGESTION_BAR_STRENGTH]
+                ?: defaults.haptics.suggestionBarStrength)
+                .coerceIn(HapticSettings.SUGGESTION_BAR_STRENGTH_SAME, 100),
         )
 
     private fun readFeedback(p: Preferences, defaults: KeyboardSettings) =
@@ -26914,6 +26930,12 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHapticOnCursorMove(value: Boolean) =
         editPrefs { it[HAPTIC_ON_CURSOR_MOVE] = value }
+
+    suspend fun setHapticSuggestionBarStrength(value: Int) =
+        editPrefs {
+            it[HAPTIC_SUGGESTION_BAR_STRENGTH] =
+                value.coerceIn(HapticSettings.SUGGESTION_BAR_STRENGTH_SAME, 100)
+        }
 
     suspend fun setVibrateOnSpace(value: Boolean) =
         editPrefs { it[FEEDBACK_VIBRATE_SPACE] = value }
