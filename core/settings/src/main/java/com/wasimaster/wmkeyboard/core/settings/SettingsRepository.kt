@@ -2779,6 +2779,10 @@ data class ToolbarBehavior(
      */
     val secondRowHeightDp: Int = 0,
     /**
+     * Opacity of the second toolbar row, in [ToolbarRowOpacityRange] (default 1f = fully opaque).
+     */
+    val secondRowOpacity: Float = 1f,
+    /**
      * A third row of tools, dedicated to text editing by default: cursor moves,
      * selection, clipboard, delete and new line, always in reach without
      * switching to the text-editing panel. Off by default; sits at
@@ -2789,6 +2793,10 @@ data class ToolbarBehavior(
     val thirdRowTools: List<ToolKey> = DefaultThirdRowTools.toolKeys(),
     /** The third row's own height in dp, padding aside; 0 follows the toolbar's. */
     val thirdRowHeightDp: Int = 0,
+    /**
+     * Opacity of the third toolbar row, in [ToolbarRowOpacityRange] (default 1f = fully opaque).
+     */
+    val thirdRowOpacity: Float = 1f,
     /** The alarm, special-day, clock and to-do icons at the toolbar's far end (#1453). */
     val statusIcons: StatusIconSettings = StatusIconSettings(),
 )
@@ -13065,6 +13073,9 @@ val ToolbarHeightRange = 24..80
 /** Bounds for [ToolbarBehavior.secondRowHeightDp] when non-zero (#1545). */
 val SecondToolbarHeightRange = 24..80
 
+/** Bounds for [ToolbarBehavior.secondRowOpacity] and [ToolbarBehavior.thirdRowOpacity]. */
+val ToolbarRowOpacityRange = 0.1f..1f
+
 /** Bounds for [LayoutBehaviorSettings.arrowRowHeightDp] when non-zero (#1545). */
 val ArrowRowHeightRange = 20..80
 
@@ -15787,9 +15798,11 @@ class SettingsRepository(private val context: Context) {
         private val TOOLBAR_SECOND_ROW = booleanPreferencesKey("toolbar_second_row")
         private val TOOLBAR_SECOND_ROW_TOOLS = stringPreferencesKey("toolbar_second_row_tools")
         private val TOOLBAR_SECOND_ROW_HEIGHT = intPreferencesKey("toolbar_second_row_height")
+        private val TOOLBAR_SECOND_ROW_OPACITY = floatPreferencesKey("toolbar_second_row_opacity")
         private val TOOLBAR_THIRD_ROW = booleanPreferencesKey("toolbar_third_row")
         private val TOOLBAR_THIRD_ROW_TOOLS = stringPreferencesKey("toolbar_third_row_tools")
         private val TOOLBAR_THIRD_ROW_HEIGHT = intPreferencesKey("toolbar_third_row_height")
+        private val TOOLBAR_THIRD_ROW_OPACITY = floatPreferencesKey("toolbar_third_row_opacity")
         private val THEMES_PANEL_BUILTINS = stringSetPreferencesKey("themes_panel_builtins")
         private val COMMA_AS_EMOJI = booleanPreferencesKey("comma_as_emoji")
         private val SWAP_COMMA_GLOBE = booleanPreferencesKey("swap_comma_globe")
@@ -18900,10 +18913,14 @@ class SettingsRepository(private val context: Context) {
             secondRowTools = p[TOOLBAR_SECOND_ROW_TOOLS]?.let(::decodeToolKeyList)
                 ?: defaults.toolbarBehavior.secondRowTools,
             secondRowHeightDp = p[TOOLBAR_SECOND_ROW_HEIGHT] ?: defaults.toolbarBehavior.secondRowHeightDp,
+            secondRowOpacity = (p[TOOLBAR_SECOND_ROW_OPACITY] ?: defaults.toolbarBehavior.secondRowOpacity)
+                .coerceIn(ToolbarRowOpacityRange),
             thirdRow = p[TOOLBAR_THIRD_ROW] ?: defaults.toolbarBehavior.thirdRow,
             thirdRowTools = p[TOOLBAR_THIRD_ROW_TOOLS]?.let(::decodeToolKeyList)
                 ?: defaults.toolbarBehavior.thirdRowTools,
             thirdRowHeightDp = p[TOOLBAR_THIRD_ROW_HEIGHT] ?: defaults.toolbarBehavior.thirdRowHeightDp,
+            thirdRowOpacity = (p[TOOLBAR_THIRD_ROW_OPACITY] ?: defaults.toolbarBehavior.thirdRowOpacity)
+                .coerceIn(ToolbarRowOpacityRange),
             statusIcons = StatusIconPrefs.read(p, defaults.toolbarBehavior.statusIcons),
         )
 
@@ -22489,6 +22506,10 @@ class SettingsRepository(private val context: Context) {
                 if (value < SecondToolbarHeightRange.first) 0 else value.coerceAtMost(SecondToolbarHeightRange.last)
         }
 
+    /** The second toolbar's opacity, in [ToolbarRowOpacityRange]. */
+    suspend fun setSecondToolbarOpacity(value: Float) =
+        editPrefs { it[TOOLBAR_SECOND_ROW_OPACITY] = value.coerceIn(ToolbarRowOpacityRange) }
+
     /** Turns the third toolbar on or off, enabling its tools under Tools when switched on. */
     suspend fun setThirdToolbar(value: Boolean) =
         editPrefs { prefs ->
@@ -22515,6 +22536,10 @@ class SettingsRepository(private val context: Context) {
             it[TOOLBAR_THIRD_ROW_HEIGHT] =
                 if (value < SecondToolbarHeightRange.first) 0 else value.coerceAtMost(SecondToolbarHeightRange.last)
         }
+
+    /** The third toolbar's opacity, in [ToolbarRowOpacityRange]. */
+    suspend fun setThirdToolbarOpacity(value: Float) =
+        editPrefs { it[TOOLBAR_THIRD_ROW_OPACITY] = value.coerceIn(ToolbarRowOpacityRange) }
 
     /** [setToolEnabled]'s switch-on, for several tools in one write. */
     private fun enableToolsIn(prefs: MutablePreferences, tools: Collection<ToolbarTool>) {

@@ -231,6 +231,7 @@ import com.wasimaster.wmkeyboard.core.settings.ScreenVariant
 import com.wasimaster.wmkeyboard.core.settings.AiSuggestDisplay
 import com.wasimaster.wmkeyboard.core.settings.PlainSuggestionTextScale
 import com.wasimaster.wmkeyboard.core.settings.ToolbarHeightRange
+import com.wasimaster.wmkeyboard.core.settings.ToolbarRowOpacityRange
 import com.wasimaster.wmkeyboard.core.settings.holdSymbolList
 import com.wasimaster.wmkeyboard.core.settings.floats
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
@@ -14656,6 +14657,7 @@ private fun SecondToolbarRow(
     } else {
         visibleEntries
     }
+    val rowOpacity = secondToolbarOpacity(state.settings)
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
         Row(
             modifier = Modifier
@@ -14664,6 +14666,7 @@ private fun SecondToolbarRow(
                 // Outside the scroll, so it is the visible row: the whole of
                 // it is where a drop lands, the cells' centres say where.
                 .onGloballyPositioned { drag.secondBounds = it.boundsInRoot() }
+                .then(if (rowOpacity < 1f) Modifier.graphicsLayer { alpha = rowOpacity } else Modifier)
                 .toolbarHideSwipe(behavior.swipeDownHide)
                 // The toolbar's padding, whether or not the toolbar is on: a
                 // negative one only shortened the row's height above.
@@ -14752,12 +14755,14 @@ private fun ThirdToolbarRow(
     } else {
         visibleEntries
     }
+    val rowOpacity = thirdToolbarOpacity(state.settings)
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(thirdToolbarHeight(state.settings))
                 .onGloballyPositioned { drag.thirdBounds = it.boundsInRoot() }
+                .then(if (rowOpacity < 1f) Modifier.graphicsLayer { alpha = rowOpacity } else Modifier)
                 .toolbarHideSwipe(behavior.swipeDownHide)
                 .padding(
                     top = behavior.paddingTopDp.coerceAtLeast(0).dp,
@@ -31179,6 +31184,10 @@ internal fun secondToolbarHeight(settings: KeyboardSettings): Dp {
     return if (own > 0) paddedBarHeight(settings, own) else paddedToolbarHeight(settings)
 }
 
+/** The second toolbar's opacity, clamped to [ToolbarRowOpacityRange]. */
+internal fun secondToolbarOpacity(settings: KeyboardSettings): Float =
+    settings.toolbarBehavior.secondRowOpacity.coerceIn(ToolbarRowOpacityRange)
+
 /** The second toolbar's tools that can draw here, in its order (#1217). */
 internal fun secondToolbarTools(state: KeyboardUiState): List<ToolKey> =
     state.settings.toolbarBehavior.secondRowTools.filter { toolShown(it, state) }
@@ -31198,6 +31207,10 @@ internal fun thirdToolbarHeight(settings: KeyboardSettings): Dp {
     val own = settings.toolbarBehavior.thirdRowHeightDp
     return if (own > 0) paddedBarHeight(settings, own) else paddedToolbarHeight(settings)
 }
+
+/** The third toolbar's opacity, clamped to [ToolbarRowOpacityRange]. */
+internal fun thirdToolbarOpacity(settings: KeyboardSettings): Float =
+    settings.toolbarBehavior.thirdRowOpacity.coerceIn(ToolbarRowOpacityRange)
 
 /** The third toolbar's tools that can draw here, in its order. */
 internal fun thirdToolbarTools(state: KeyboardUiState): List<ToolKey> =

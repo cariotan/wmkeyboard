@@ -1,5 +1,6 @@
 package com.wasimaster.wmkeyboard.ime.ui
 
+import com.wasimaster.wmkeyboard.core.settings.ToolbarRowOpacityRange
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.settings.contains
 import com.wasimaster.wmkeyboard.core.settings.decodeToolKeyList
@@ -99,5 +100,30 @@ class SecondToolbarToolboxTest {
         assertFalse(ToolbarTool.CURSOR_DOC_START in visibleToolboxTools(on))
         assertFalse(ToolbarTool.DELETE in visibleToolboxTools(on))
         assertFalse(ToolbarTool.NEW_LINE in visibleToolboxTools(on))
+    }
+
+    @Test
+    fun secondAndThirdToolbarOpacityDefaultsAndClamps() {
+        val base = KeyboardUiState().settings
+        assertEquals(1f, secondToolbarOpacity(base), 1e-6f)
+        assertEquals(1f, thirdToolbarOpacity(base), 1e-6f)
+
+        val mid = base.copy(
+            toolbarBehavior = base.toolbarBehavior.copy(
+                secondRowOpacity = 0.55f,
+                thirdRowOpacity = 0.35f,
+            ),
+        )
+        assertEquals(0.55f, secondToolbarOpacity(mid), 1e-6f)
+        assertEquals(0.35f, thirdToolbarOpacity(mid), 1e-6f)
+
+        val clamped = base.copy(
+            toolbarBehavior = base.toolbarBehavior.copy(
+                secondRowOpacity = 0f,
+                thirdRowOpacity = 2f,
+            ),
+        )
+        assertEquals(ToolbarRowOpacityRange.start, secondToolbarOpacity(clamped), 1e-6f)
+        assertEquals(ToolbarRowOpacityRange.endInclusive, thirdToolbarOpacity(clamped), 1e-6f)
     }
 }

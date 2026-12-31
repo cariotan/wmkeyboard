@@ -29,6 +29,7 @@ import com.wasimaster.wmkeyboard.core.settings.HintOffsetRange
 import com.wasimaster.wmkeyboard.core.settings.LabelOffsetRange
 import com.wasimaster.wmkeyboard.core.settings.ArrowKey
 import com.wasimaster.wmkeyboard.core.settings.SecondToolbarHeightRange
+import com.wasimaster.wmkeyboard.core.settings.ToolbarRowOpacityRange
 import com.wasimaster.wmkeyboard.core.settings.SettingsDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -1270,6 +1271,18 @@ internal fun AppearanceToolbarSettings(
                 default = SettingsDefaults.toolbarBehavior.secondRowHeightDp.toFloat(),
             ) { scope.launch { repository.setSecondToolbarHeightDp(it.roundToInt()) } }
         }
+        item(visible = secondOn) {
+            val percentFormat = stringResource(R.string.typing_value_percent)
+            SliderSetting(
+                R.string.appearance_second_toolbar_opacity_title,
+                subtitle = stringResource(R.string.appearance_second_toolbar_opacity_subtitle),
+                value = settings.watch { it.toolbarBehavior.secondRowOpacity },
+                range = ToolbarRowOpacityRange,
+                display = { percentFormat.format((it * 100).roundToInt()) },
+                info = stringResource(R.string.appearance_second_toolbar_opacity_info),
+                default = SettingsDefaults.toolbarBehavior.secondRowOpacity,
+            ) { scope.launch { repository.setSecondToolbarOpacity(it) } }
+        }
     }
     // A third row of tools, pre-populated with text-editing tools by default.
     val thirdOn = settings.watch { it.toolbarBehavior.thirdRow }
@@ -1350,6 +1363,18 @@ internal fun AppearanceToolbarSettings(
                 info = stringResource(R.string.appearance_third_toolbar_height_info),
                 default = SettingsDefaults.toolbarBehavior.thirdRowHeightDp.toFloat(),
             ) { scope.launch { repository.setThirdToolbarHeightDp(it.roundToInt()) } }
+        }
+        item(visible = thirdOn) {
+            val percentFormat = stringResource(R.string.typing_value_percent)
+            SliderSetting(
+                R.string.appearance_third_toolbar_opacity_title,
+                subtitle = stringResource(R.string.appearance_third_toolbar_opacity_subtitle),
+                value = settings.watch { it.toolbarBehavior.thirdRowOpacity },
+                range = ToolbarRowOpacityRange,
+                display = { percentFormat.format((it * 100).roundToInt()) },
+                info = stringResource(R.string.appearance_third_toolbar_opacity_info),
+                default = SettingsDefaults.toolbarBehavior.thirdRowOpacity,
+            ) { scope.launch { repository.setThirdToolbarOpacity(it) } }
         }
     }
 }
