@@ -19,6 +19,7 @@ class StrictModeTest {
     @After
     fun tearDown() {
         StrictModeFeedback.clear()
+        StrictModeSpaceIndicator.clear()
     }
 
     private fun state(
@@ -128,5 +129,71 @@ class StrictModeTest {
         assertFalse(toolOpensScreen(ToolbarTool.STRICT_MODE))
         assertFalse(ToolbarTool.STRICT_MODE in OptInOnlyTools)
         assertFalse(ToolbarTool.STRICT_MODE in ActionOnlyTools)
+    }
+
+    @Test
+    fun `space outline is active only when strict mode blocks space in app fields`() {
+        assertTrue(strictModeSpaceOutlineActive(state(strictMode = true), appTypedWord = true, captureTypedWord = null))
+        assertFalse(strictModeSpaceOutlineActive(state(strictMode = true), appTypedWord = false, captureTypedWord = null))
+        assertFalse(strictModeSpaceOutlineActive(state(strictMode = false), appTypedWord = true, captureTypedWord = null))
+        assertFalse(strictModeSpaceOutlineActive(state(strictMode = true, secureField = true), appTypedWord = true, captureTypedWord = null))
+        assertFalse(strictModeSpaceOutlineActive(state(strictMode = true, fieldKind = FieldKind.URI), appTypedWord = true, captureTypedWord = null))
+        assertFalse(
+            strictModeSpaceOutlineActive(
+                state(strictMode = true, modifiers = Modifiers(ctrl = ModifierState.ARMED)),
+                appTypedWord = true,
+                captureTypedWord = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `space outline tracks typed word in notes capture field and clears when caret moves`() {
+        val note = com.wasimaster.wmkeyboard.core.notes.Note(
+            id = 1L,
+            title = "",
+            body = "",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val noteBodyState = state(strictMode = true).copy(
+            panel = PanelMode.NOTES,
+            notes = NotesPanelUi(
+                open = 1L,
+                editing = NoteEdit(
+                    id = 1L,
+                    isNew = true,
+                    original = note,
+                    bodyDraft = "hello",
+                    focused = NoteEditField.BODY,
+                ),
+            ),
+        )
+        val key = noteBodyState.captureKey()!!
+        val typed = CaptureTypedWord(key = key, text = "hello", at = 5)
+
+        assertTrue(strictModeSpaceOutlineActive(noteBodyState, appTypedWord = false, captureTypedWord = typed))
+        assertFalse(strictModeSpaceOutlineActive(noteBodyState, appTypedWord = false, captureTypedWord = null))
+
+        // Caret moved away from the typed word: Space can be pressed again.
+        val movedCaret = noteBodyState.copy(
+            captureCaret = CaptureCaret(key = key, text = "hello", at = 2),
+        )
+        assertFalse(strictModeSpaceOutlineActive(movedCaret, appTypedWord = false, captureTypedWord = typed))
+
+        // Strict mode turned off: outline is removed.
+        val strictOff = noteBodyState.copy(settings = KeyboardSettings(strictMode = false))
+        assertFalse(strictModeSpaceOutlineActive(strictOff, appTypedWord = false, captureTypedWord = typed))
+    }
+
+    @Test
+    fun `space indicator clears both app and capture state`() {
+        StrictModeSpaceIndicator.appTypedWord.value = true
+        StrictModeSpaceIndicator.captureTypedWord.value = CaptureTypedWord("k", "hi", 2)
+
+        StrictModeSpaceIndicator.clear()
+
+        assertFalse(StrictModeSpaceIndicator.appTypedWord.value)
+        assertNull(StrictModeSpaceIndicator.captureTypedWord.value)
     }
 }

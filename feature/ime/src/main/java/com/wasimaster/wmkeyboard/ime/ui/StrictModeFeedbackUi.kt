@@ -4,9 +4,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -15,6 +19,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -22,6 +27,9 @@ import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.StrictModeFeedback
 import com.wasimaster.wmkeyboard.ime.StrictModePulse
+import com.wasimaster.wmkeyboard.ime.StrictModeSpaceIndicator
+import com.wasimaster.wmkeyboard.ime.strictModeAppliesToField
+import com.wasimaster.wmkeyboard.ime.strictModeSpaceOutlineActive
 import kotlinx.coroutines.delay
 
 /**
@@ -109,6 +117,38 @@ internal fun Modifier.strictModeStripPulse(reduceMotion: Boolean): Modifier = co
             )
         }
     }
+}
+
+/**
+ * Red outline drawn around the spacebar while Strict Mode is active and
+ * pressing Space is currently blocked. Scoped to its own composable so
+ * toggling it recomposes only this overlay, never the spacebar key or the
+ * key grid.
+ */
+@Composable
+internal fun BoxScope.StrictModeSpaceOutline(shape: Shape) {
+    val live = LocalLiveUiState.current
+    if (live == null || LocalKeyboardPreviewHost.current) return
+    val blocked = remember(live) {
+        derivedStateOf {
+            val state = live.value
+            if (!strictModeAppliesToField(state)) return@derivedStateOf false
+            strictModeSpaceOutlineActive(
+                state = state,
+                appTypedWord = StrictModeSpaceIndicator.appTypedWord.value,
+                captureTypedWord = StrictModeSpaceIndicator.captureTypedWord.value,
+            )
+        }
+    }.value
+    if (!blocked) return
+    val width = 2.dp
+    val color = MaterialTheme.colorScheme.error
+    val borderModifier = if (shape is HexFaceShape) {
+        Modifier.hexFaceBorder(width, color, shape)
+    } else {
+        Modifier.border(width, color, shape)
+    }
+    Box(modifier = Modifier.matchParentSize().then(borderModifier))
 }
 
 /** Hint text flashed on the spacebar while Strict Mode is nudging the user. */

@@ -37,6 +37,7 @@ class NotesCaptureSettingsTest {
     fun tearDown() {
         DeferredSpaceIndicator.active.value = false
         StrictModeFeedback.clear()
+        StrictModeSpaceIndicator.clear()
     }
 
     private fun setupNotes(
@@ -244,16 +245,41 @@ class NotesCaptureSettingsTest {
             kbSettings = settings(twoThumb = false).copy(strictMode = true),
         )
 
+        // Before typing, Space can be pressed: no red outline.
+        assertFalse(
+            strictModeSpaceOutlineActive(
+                service.uiState.value,
+                StrictModeSpaceIndicator.appTypedWord.value,
+                StrictModeSpaceIndicator.captureTypedWord.value,
+            ),
+        )
+
         service.typeChars("hello")
+        // Manually typed word active: Space can't be pressed -> red outline shown.
+        assertTrue(
+            strictModeSpaceOutlineActive(
+                service.uiState.value,
+                StrictModeSpaceIndicator.appTypedWord.value,
+                StrictModeSpaceIndicator.captureTypedWord.value,
+            ),
+        )
+
         service.pressSpace()
 
         assertEquals("hello", service.uiState.value.notes.editing?.bodyDraft)
         assertNotNull(StrictModeFeedback.pulse.value)
 
-        // Picking from the suggestion strip clears Strict Mode feedback.
+        // Picking from the suggestion strip clears Strict Mode feedback and removes the red outline.
         service.onCaptureSuggestion("hello")
         drain(service)
         assertNull(StrictModeFeedback.pulse.value)
         assertEquals("hello ", service.uiState.value.notes.editing?.bodyDraft)
+        assertFalse(
+            strictModeSpaceOutlineActive(
+                service.uiState.value,
+                StrictModeSpaceIndicator.appTypedWord.value,
+                StrictModeSpaceIndicator.captureTypedWord.value,
+            ),
+        )
     }
 }

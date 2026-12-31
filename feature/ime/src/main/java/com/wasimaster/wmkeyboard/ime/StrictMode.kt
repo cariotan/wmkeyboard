@@ -22,6 +22,22 @@ internal fun strictModeAppliesToField(state: KeyboardUiState): Boolean {
         state.modifiers.isEmpty
 }
 
+/** A manually typed word at the caret of a keyboard-owned capture field, for Strict Mode. */
+internal data class CaptureTypedWord(val key: String, val text: String, val at: Int)
+
+/** Whether the caret in a capture field currently sits at the end of a manually typed word. */
+internal fun captureHasTypedWord(
+    state: KeyboardUiState,
+    before: CaretText?,
+    typed: CaptureTypedWord?,
+): Boolean {
+    if (before == null || before.hasSelection) return false
+    if (typed == null) return false
+    if (typed.key != state.captureKey() || typed.text != before.text || typed.at != before.at) return false
+    val word = before.wordAtCaret(state.settings.suggestionSources.compoundParts)
+    return word.typed.isNotEmpty() && word.end == before.at
+}
+
 /**
  * Whether pressing Space right now should be blocked by Strict Mode.
  *
@@ -31,6 +47,50 @@ internal fun strictModeAppliesToField(state: KeyboardUiState): Boolean {
  */
 internal fun strictModeBlocksSpace(state: KeyboardUiState, composingIsTyped: Boolean): Boolean =
     composingIsTyped && strictModeAppliesToField(state)
+
+/**
+ * Whether the spacebar should display the red Strict Mode outline right now.
+ *
+ * Matches the exact conditions under which pressing Space will be blocked by
+ * Strict Mode — both in app input fields and in keyboard-owned capture fields
+ * (e.g., Notes) — while standing down when Space is handled for conversion
+ * candidates or non-prose capture fields.
+ */
+internal fun strictModeSpaceOutlineActive(
+    state: KeyboardUiState,
+    appTypedWord: Boolean,
+    captureTypedWord: CaptureTypedWord?,
+): Boolean {
+    if (!strictModeAppliesToField(state)) return false
+    val target = state.captureTarget()
+    if (target != null) {
+        if (target == CaptureTarget.TYPING_TEST ||
+            target == CaptureTarget.WORD_SPELL ||
+            target == CaptureTarget.LEARN_EDIT ||
+            target == CaptureTarget.CONVERTER
+        ) {
+            return false
+        }
+        return captureHasTypedWord(state, state.captureCaretText(), captureTypedWord)
+    }
+    if (state.composer.isConversion) return false
+    return appTypedWord
+}
+
+/**
+ * Snapshot state tracking whether a manually typed word is currently active in
+ * the app field or a keyboard-owned capture field, used to drive the spacebar's
+ * Strict Mode outline without recomposing the key grid.
+ */
+internal object StrictModeSpaceIndicator {
+    val appTypedWord = mutableStateOf(false)
+    val captureTypedWord = mutableStateOf<CaptureTypedWord?>(null)
+
+    fun clear() {
+        if (appTypedWord.value) appTypedWord.value = false
+        if (captureTypedWord.value != null) captureTypedWord.value = null
+    }
+}
 
 /** A single blocked-space event for the spacebar flash/shake and suggestion strip pulse. */
 internal data class StrictModePulse(val seq: Long)

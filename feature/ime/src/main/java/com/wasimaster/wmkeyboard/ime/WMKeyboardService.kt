@@ -1549,6 +1549,12 @@ open class WMKeyboardService : InputMethodService() {
      * ends it and so does the commit that empties the buffer.
      */
     private var resumedWord: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                syncStrictModeSpaceIndicator()
+            }
+        }
 
     /** Where [resumedWord] starts in the field, to find its glide's readings by. */
     private var resumedWordStart = -1
@@ -2579,6 +2585,7 @@ open class WMKeyboardService : InputMethodService() {
             readingCaretEchoes.clear()
             publishComposingRoman()
             publishKanaVariantReady()
+            syncStrictModeSpaceIndicator()
         }
 
     /**
@@ -14473,6 +14480,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onDestroy() {
         DeferredSpaceIndicator.active.value = false
+        StrictModeSpaceIndicator.clear()
         OnyxInkLifecycle.suspendAll()
         DebugLog.i("ime", "service destroyed")
         hideGrace.cancel()
@@ -16086,6 +16094,7 @@ open class WMKeyboardService : InputMethodService() {
             // throwing the word away: the buffer is dropped, the consonant is
             // committed bare, and the vowel after it no longer joins it (#598).
             if (composing.isNotEmpty()) updateComposingText(ic)
+            syncStrictModeSpaceIndicator()
             return false
         }
         val before = ic.getTextBeforeCursor(wrote.length + 1, 0)?.toString() ?: return null
@@ -17146,10 +17155,13 @@ open class WMKeyboardService : InputMethodService() {
         val fromKey: Boolean = false,
     )
 
-    /** A manually typed word at the caret of a capture field, for Strict Mode. */
-    private data class CaptureTypedWord(val key: String, val text: String, val at: Int)
-
     private var captureTypedWord: CaptureTypedWord? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                StrictModeSpaceIndicator.captureTypedWord.value = value
+            }
+        }
 
     /** Whether [target] honours "Wait for the next key before a space" (#1682). */
     private fun captureSpaceWaits(state: KeyboardUiState, target: CaptureTarget): Boolean =
@@ -17160,13 +17172,8 @@ open class WMKeyboardService : InputMethodService() {
             target != CaptureTarget.KDE_REMOTE
 
     /** Whether the caret in a capture field currently sits at the end of a manually typed word. */
-    private fun captureHasTypedWord(state: KeyboardUiState, before: CaretText?): Boolean {
-        if (before == null || before.hasSelection) return false
-        val typed = captureTypedWord ?: return false
-        if (typed.key != state.captureKey() || typed.text != before.text || typed.at != before.at) return false
-        val word = before.wordAtCaret(state.settings.suggestionSources.compoundParts)
-        return word.typed.isNotEmpty() && word.end == before.at
-    }
+    private fun captureHasTypedWord(state: KeyboardUiState, before: CaretText?): Boolean =
+        captureHasTypedWord(state, before, captureTypedWord)
 
     /**
      * Whether [mark], typed straight after the space [space] left behind the
@@ -24699,6 +24706,7 @@ open class WMKeyboardService : InputMethodService() {
         ic.endBatchEdit()
         revision = null
         composing.setLength(0)
+        syncStrictModeSpaceIndicator()
         duetWord.clear()
         composingTouch.clear()
         composingKeys.clear()
@@ -27810,6 +27818,7 @@ open class WMKeyboardService : InputMethodService() {
         _uiState.update { it.copy(composingPreview = preview) }
         publishComposingRoman()
         publishKanaVariantReady()
+        syncStrictModeSpaceIndicator()
     }
 
     /**
@@ -31042,7 +31051,7 @@ open class WMKeyboardService : InputMethodService() {
             behind = behind?.let { "$it$chosen" }
             composing.delete(0, consumed)
             val rest = composer.remainderAfterCommit(composing.toString())
-            if (rest.length != composing.length) composing = StringBuilder(rest)
+            if (rest.length != composing.length) composing = StringBuilder(rest) else syncStrictModeSpaceIndicator()
             if (top != null) {
                 CjkContext.committed(chosen)
                 rememberConversion(chosen, buf.substring(0, consumed))
@@ -31400,7 +31409,7 @@ open class WMKeyboardService : InputMethodService() {
         hiddenReadingCaret = -1
         composing.delete(0, consumed)
         val rest = composer.remainderAfterCommit(composing.toString())
-        if (rest.length != composing.length) composing = StringBuilder(rest)
+        if (rest.length != composing.length) composing = StringBuilder(rest) else syncStrictModeSpaceIndicator()
         // The raw reading is no Chinese for the next buffer to follow on from.
         if (index >= 0 || piece != null) CjkContext.committed(written) else CjkContext.before = ""
         // A single character of a word (以词定字) does not spell the reading
@@ -52508,6 +52517,13 @@ open class WMKeyboardService : InputMethodService() {
         StrictModeFeedback.trigger()
         feedbackHandler.removeCallbacks(clearStrictModeHint)
         feedbackHandler.postDelayed(clearStrictModeHint, StrictModeFeedback.HINT_DURATION_MS)
+    }
+
+    private fun syncStrictModeSpaceIndicator() {
+        val typed = composingIsTyped()
+        if (StrictModeSpaceIndicator.appTypedWord.value != typed) {
+            StrictModeSpaceIndicator.appTypedWord.value = typed
+        }
     }
 
     private fun clearStrictModeFeedback() {
