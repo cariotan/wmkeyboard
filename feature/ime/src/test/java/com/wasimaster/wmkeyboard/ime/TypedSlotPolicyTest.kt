@@ -60,4 +60,86 @@ class TypedSlotPolicyTest {
         assertEquals("x", typedSlotText("", "x"))
         assertEquals("", typedSlotText("10", ""))
     }
+
+    @Test
+    fun `resolveTypedSlotSpacing defers space when pickSpaceWaitsHere is on and caret is at end`() {
+        assertEquals(
+            TypedSlotSpacing.DEFER,
+            resolveTypedSlotSpacing(
+                autoSpace = true,
+                spaceToStepOver = false,
+                markHugsAfter = false,
+                pickSpaceWaitsHere = true,
+                after = "",
+            ),
+        )
+        assertEquals(
+            TypedSlotSpacing.DEFER,
+            resolveTypedSlotSpacing(
+                autoSpace = true,
+                spaceToStepOver = false,
+                markHugsAfter = false,
+                pickSpaceWaitsHere = true,
+                after = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveTypedSlotSpacing inserts space immediately before existing text or when deferring is off`() {
+        assertEquals(
+            TypedSlotSpacing.INSERT_SPACE,
+            resolveTypedSlotSpacing(
+                autoSpace = true,
+                spaceToStepOver = false,
+                markHugsAfter = false,
+                pickSpaceWaitsHere = true,
+                after = "ratio",
+            ),
+        )
+        assertEquals(
+            TypedSlotSpacing.INSERT_SPACE,
+            resolveTypedSlotSpacing(
+                autoSpace = true,
+                spaceToStepOver = false,
+                markHugsAfter = false,
+                pickSpaceWaitsHere = false,
+                after = "",
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveTypedSlotSpacing respects disabled autoSpace, step-over, and hugging marks`() {
+        assertEquals(
+            TypedSlotSpacing.NONE,
+            resolveTypedSlotSpacing(
+                autoSpace = false,
+                spaceToStepOver = true,
+                markHugsAfter = true,
+                pickSpaceWaitsHere = true,
+                after = "",
+            ),
+        )
+        assertEquals(
+            TypedSlotSpacing.STEP_OVER,
+            resolveTypedSlotSpacing(
+                autoSpace = true,
+                spaceToStepOver = true,
+                markHugsAfter = false,
+                pickSpaceWaitsHere = true,
+                after = " ",
+            ),
+        )
+        assertEquals(
+            TypedSlotSpacing.DEFER,
+            resolveTypedSlotSpacing(
+                autoSpace = true,
+                spaceToStepOver = false,
+                markHugsAfter = true,
+                pickSpaceWaitsHere = false,
+                after = ")",
+            ),
+        )
+    }
 }

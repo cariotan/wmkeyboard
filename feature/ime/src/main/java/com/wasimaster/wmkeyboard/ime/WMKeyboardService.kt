@@ -40531,6 +40531,42 @@ open class WMKeyboardService : InputMethodService() {
             return
         }
         if (composing.isEmpty() && caretWord == null && uncomposedTyped != null && suggestion == uncomposedTyped) {
+            val pickState = _uiState.value
+            val after = ic.getTextAfterCursor(1, 0)
+            val autoSpace = pickState.settings.suggestionStrip.autoSpaceAfterSuggestionFor(pickState.language.id) &&
+                suggestion.lastOrNull()?.isWhitespace() != true &&
+                suggestion.lastOrNull()?.let { WordSegments.isSegmentedScript(it.code) } != true &&
+                !isLoneSign(suggestion) &&
+                !spendNoSpaceOnPick() &&
+                !hyphenJoinsPick(pickState, after)
+            val spacing = resolveTypedSlotSpacing(
+                autoSpace = autoSpace,
+                spaceToStepOver = autoSpace && spaceToStepOver(after),
+                markHugsAfter = markHugsCaretWord(after),
+                pickSpaceWaitsHere = pickState.pickSpaceWaitsHere(),
+                after = after,
+            )
+            pendingWordSpace = false
+            deferredWordSpace = false
+            deferredSpaceAfterMark = false
+            deferredSpaceAfterNumber = false
+            deferredSpaceFromKey = false
+            when (spacing) {
+                TypedSlotSpacing.STEP_OVER -> stepOverFollowingSpace(ic)
+                TypedSlotSpacing.INSERT_SPACE -> {
+                    ic.commitText(" ", 1)
+                    pendingWordSpace = true
+                    armRevertGuard()
+                }
+                TypedSlotSpacing.DEFER -> {
+                    deferredWordSpace = true
+                    armRevertGuard()
+                }
+                TypedSlotSpacing.NONE -> Unit
+            }
+            wordEndedByPick = spacing == TypedSlotSpacing.NONE || spacing == TypedSlotSpacing.DEFER
+            wordEndedIn = currentInputEditorInfo.askedField()
+            consumeShift()
             uncomposedTyped = null
             numberRun = null
             _uiState.update {
@@ -40549,12 +40585,42 @@ open class WMKeyboardService : InputMethodService() {
                 val after = ic.getTextAfterCursor(1, 0)
                 val autoSpace = pickState.settings.suggestionStrip.autoSpaceAfterSuggestionFor(pickState.language.id) &&
                     currentTyped.lastOrNull()?.isWhitespace() != true &&
+                    currentTyped.lastOrNull()?.let { WordSegments.isSegmentedScript(it.code) } != true &&
+                    !isLoneSign(currentTyped) &&
                     !spendNoSpaceOnPick() &&
-                    !composingInsideWord(ic, pickState, after)
-                val spaced = autoSpace && spaceToStepOver(after)
-                val tail = if (autoSpace && !spaced) " " else ""
+                    !composingInsideWord(ic, pickState, after) &&
+                    !hyphenJoinsPick(pickState, after)
+                val spacing = resolveTypedSlotSpacing(
+                    autoSpace = autoSpace,
+                    spaceToStepOver = autoSpace && spaceToStepOver(after),
+                    markHugsAfter = markHugsCaretWord(after),
+                    pickSpaceWaitsHere = pickState.pickSpaceWaitsHere(),
+                    after = after,
+                )
+                val tail = if (spacing == TypedSlotSpacing.INSERT_SPACE) " " else ""
+                val spaced = spacing == TypedSlotSpacing.STEP_OVER
+                pendingWordSpace = false
+                deferredWordSpace = false
+                deferredSpaceAfterMark = false
+                deferredSpaceAfterNumber = false
+                deferredSpaceFromKey = false
                 ic.commitText(currentTyped + tail, pickCaretOffset(spaced))
+                wordEndedByPick = spacing == TypedSlotSpacing.NONE || spacing == TypedSlotSpacing.DEFER
+                wordEndedIn = currentInputEditorInfo.askedField()
+                when (spacing) {
+                    TypedSlotSpacing.INSERT_SPACE -> {
+                        pendingWordSpace = true
+                        armRevertGuard()
+                    }
+                    TypedSlotSpacing.DEFER -> {
+                        deferredWordSpace = true
+                        armRevertGuard()
+                    }
+                    TypedSlotSpacing.STEP_OVER, TypedSlotSpacing.NONE -> Unit
+                }
+                consumeShift()
                 composing = StringBuilder()
+                composingPrefix = ""
                 uncomposedTyped = null
                 numberRun = null
                 _uiState.update {

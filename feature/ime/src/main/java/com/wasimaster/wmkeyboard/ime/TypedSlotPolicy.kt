@@ -61,3 +61,27 @@ internal fun insertTypedSlot(
     val at = minOf(1, list.size)
     return list.take(at) + typed + list.drop(at)
 }
+
+internal enum class TypedSlotSpacing {
+    NONE,
+    STEP_OVER,
+    DEFER,
+    INSERT_SPACE,
+}
+
+/**
+ * Spacing outcome when tapping the typed-word slot for an [uncomposedTyped]
+ * token (e.g. `9:16`) or a prefixed composing token (e.g. `10x`).
+ */
+internal fun resolveTypedSlotSpacing(
+    autoSpace: Boolean,
+    spaceToStepOver: Boolean,
+    markHugsAfter: Boolean,
+    pickSpaceWaitsHere: Boolean,
+    after: CharSequence?,
+): TypedSlotSpacing = when {
+    !autoSpace -> TypedSlotSpacing.NONE
+    spaceToStepOver -> TypedSlotSpacing.STEP_OVER
+    markHugsAfter || shouldDeferPickSpace(pickSpaceWaitsHere, after) -> TypedSlotSpacing.DEFER
+    else -> TypedSlotSpacing.INSERT_SPACE
+}
