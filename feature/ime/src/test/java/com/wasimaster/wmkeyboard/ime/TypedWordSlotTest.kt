@@ -83,4 +83,57 @@ class TypedWordSlotTest {
         settle { service.uiState.value.suggestions.isNotEmpty() }
         assertFalse("did not expect 'd' in ${service.uiState.value.suggestions}", "d" in service.uiState.value.suggestions)
     }
+
+    @Test
+    fun `number followed by letter shows full consecutive token in suggestion slot and tapping does not duplicate prefix`() {
+        val (service, editor) = setup()
+        "10x".forEach { tap(service, it.toString()) }
+        settle { "10x" in service.uiState.value.suggestions }
+        assertTrue("expected '10x' in ${service.uiState.value.suggestions}", "10x" in service.uiState.value.suggestions)
+        assertEquals("10x", service.uiState.value.stripTyped)
+
+        val onSuggestion = WMKeyboardService::class.java.getDeclaredMethod("onSuggestionSelected", String::class.java)
+            .also { it.isAccessible = true }
+        onSuggestion.invoke(service, "10x")
+        assertTrue(
+            "expected field to start with '10x' without duplicating '10', got '${editor.text}'",
+            editor.text.toString().trimEnd() == "10x",
+        )
+        assertTrue(service.uiState.value.suggestions.isEmpty())
+    }
+
+    @Test
+    fun `symbol or punctuation followed by letters shows full consecutive token in suggestion slot`() {
+        val (service, _) = setup()
+        "@hello".forEach { tap(service, it.toString()) }
+        settle { "@hello" in service.uiState.value.suggestions }
+        assertTrue("expected '@hello' in ${service.uiState.value.suggestions}", "@hello" in service.uiState.value.suggestions)
+        assertEquals("@hello", service.uiState.value.stripTyped)
+    }
+
+    @Test
+    fun `number followed by space and letter only shows the new word`() {
+        val (service, _) = setup()
+        "10".forEach { tap(service, it.toString()) }
+        tap(service, " ")
+        tap(service, "x")
+        settle { "x" in service.uiState.value.suggestions }
+        assertEquals("x", service.uiState.value.stripTyped)
+        assertFalse("did not expect '10x' in ${service.uiState.value.suggestions}", "10x" in service.uiState.value.suggestions)
+    }
+
+    @Test
+    fun `backspacing letter after number restores number in suggestion slot`() {
+        val (service, _) = setup()
+        "10x".forEach { tap(service, it.toString()) }
+        settle { "10x" in service.uiState.value.suggestions }
+        assertEquals("10x", service.uiState.value.stripTyped)
+
+        val onDelete = WMKeyboardService::class.java.getDeclaredMethod("onDelete")
+            .also { it.isAccessible = true }
+        onDelete.invoke(service)
+        settle { service.uiState.value.stripTyped == "10" }
+        assertEquals("10", service.uiState.value.stripTyped)
+        assertTrue("expected '10' in ${service.uiState.value.suggestions}", "10" in service.uiState.value.suggestions)
+    }
 }

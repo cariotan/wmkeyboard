@@ -39,4 +39,25 @@ class TypedSlotPolicyTest {
         assertEquals(listOf("do", "day"), insertTypedSlot(listOf("do", "day"), "d", skipTypedWord = true))
         assertEquals(listOf("Hello", "help"), insertTypedSlot(listOf("Hello", "help"), "hello", skipTypedWord = false))
     }
+
+    @Test
+    fun `composingPrefixBefore extracts trailing non-whitespace characters including punctuation`() {
+        assertEquals("10", composingPrefixBefore("10"))
+        assertEquals("10", composingPrefixBefore("hello 10"))
+        assertEquals("@", composingPrefixBefore("hi @"))
+        assertEquals("hello.", composingPrefixBefore("hello."))
+        assertEquals("(", composingPrefixBefore("foo ("))
+        assertEquals("", composingPrefixBefore(""))
+        assertEquals("", composingPrefixBefore("hello "))
+        assertEquals("", composingPrefixBefore(null))
+    }
+
+    @Test
+    fun `typedSlotText combines prefix with composing word`() {
+        assertEquals("10x", typedSlotText("10", "x"))
+        assertEquals("@user", typedSlotText("@", "user"))
+        assertEquals("hello.world", typedSlotText("hello.", "world"))
+        assertEquals("x", typedSlotText("", "x"))
+        assertEquals("", typedSlotText("10", ""))
+    }
 }

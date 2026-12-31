@@ -1602,6 +1602,14 @@ open class WMKeyboardService : InputMethodService() {
     private var uncomposedTyped: String? = null
 
     /**
+     * Consecutive non-whitespace characters immediately preceding the active
+     * [composing] region (e.g. `"10"` while typing `"10x"`), so the typed-word
+     * suggestion slot always shows the full consecutive token being typed
+     * regardless of character type.
+     */
+    private var composingPrefix: String = ""
+
+    /**
      * Whether the caret was last seen right after a run of digits that has
      * not been remembered yet. Unlike [numberRun] it survives the key presses
      * that extend the run, so the space, enter or field change that ends it
@@ -2541,6 +2549,7 @@ open class WMKeyboardService : InputMethodService() {
                 },
             )
             revisionFragment = ""
+            composingPrefix = ""
             field = value
             dropSpacebarCorrection()
             // After the line above, which still composes the word that ends.
@@ -2856,6 +2865,15 @@ open class WMKeyboardService : InputMethodService() {
             // Nor does it take the tone style of a word deleted whole.
             VietnameseConfig.resumedToneStyle = null
             val state = _uiState.value
+            composingPrefix = if (
+                state.secureField || state.composer.isConversion || state.composer.phoneticLanguage != null
+            ) {
+                ""
+            } else {
+                uncomposedTyped ?: composingPrefixBefore(
+                    currentInputConnection?.getTextBeforeCursor(UNCOMPOSED_TYPED_MAX + 1, 0),
+                )
+            }
             // A sentence's first word takes a capital because it opens the
             // sentence, whoever put the shift up. Somebody who writes with
             // automatic capitals off presses it there by hand, and every word
@@ -22462,7 +22480,13 @@ open class WMKeyboardService : InputMethodService() {
             }
             ambiguousReading = null
             phoneticKeyed = null
-            if (composing.isEmpty()) mixedSpaces.wordEmptied()
+            if (composing.isEmpty()) {
+                mixedSpaces.wordEmptied()
+                if (composingPrefix.isNotEmpty()) {
+                    uncomposedTyped = uncomposedTypedBefore(composingPrefix, SENTENCE_ENDERS)
+                    composingPrefix = ""
+                }
+            }
             updateComposingText(ic)
             refreshSuggestions()
         } else if (isNullField()) {
@@ -22546,6 +22570,7 @@ open class WMKeyboardService : InputMethodService() {
                 val left = before.subSequence(0, before.length - deleteLength)
                 setContextFrom(left)
                 rebuildRecentWords(left)
+                noteUncomposedTyped(ic, left)
                 if (state.settings.autoText.spaceMixedScripts) mixedSpaces.deleted(before, left)
                 if (state.composer.isConversion) noteConversionDeleted(before, left)
             } else {
@@ -24088,6 +24113,13 @@ open class WMKeyboardService : InputMethodService() {
                     resumedWordStart = newSelStart - word.length
                     armComposingRevision(word, newSelStart)
                     val ahead = before.subSequence(0, before.length - word.length)
+                    composingPrefix = if (
+                        state.secureField || state.composer.isConversion || state.composer.phoneticLanguage != null
+                    ) {
+                        ""
+                    } else {
+                        composingPrefixBefore(ahead)
+                    }
                     setContextFrom(ahead)
                     rebuildRecentWords(ahead)
                     _uiState.update { it.copy(composingPreview = word) }
@@ -24509,6 +24541,10 @@ open class WMKeyboardService : InputMethodService() {
                 return
             }
             composing.setLength(0)
+            if (composingPrefix.isNotEmpty()) {
+                uncomposedTyped = uncomposedTypedBefore(composingPrefix, SENTENCE_ENDERS)
+                composingPrefix = ""
+            }
             duetWord.clear()
             composingTouch.clear()
             composingKeys.clear()
@@ -24606,6 +24642,7 @@ open class WMKeyboardService : InputMethodService() {
             allUpArmed = false
             reopenedWord = null
             composing.setLength(0)
+            composingPrefix = ""
             duetWord.clear()
             composingTouch.clear()
             composingKeys.clear()
@@ -24706,6 +24743,7 @@ open class WMKeyboardService : InputMethodService() {
         ic.endBatchEdit()
         revision = null
         composing.setLength(0)
+        composingPrefix = ""
         syncStrictModeSpaceIndicator()
         duetWord.clear()
         composingTouch.clear()
@@ -32793,6 +32831,7 @@ open class WMKeyboardService : InputMethodService() {
         if (before.lastOrNull() != loose.digit) return
         if (before.length == 2 && !before[0].isWhitespace() && before[0] !in LOOSE_DIGIT_OPENERS) return
         ic.deleteSurroundingText(1, 0)
+        uncomposedTyped = null
         invalidateExpectedSelection()
         // The letter's own frames wait while the digit goes in first, with
         // none of its own: it was a key, but not one the touch model saw.
@@ -39086,6 +39125,7 @@ open class WMKeyboardService : InputMethodService() {
         }
 
         val typed = composing.toString()
+        val prefix = if (typed.isNotEmpty()) composingPrefix else ""
 
         // A caret touching a word it is not parked at the end of: the strip
         // answers about that word instead of predicting the next one (#32).
@@ -39348,7 +39388,7 @@ open class WMKeyboardService : InputMethodService() {
                 // Keep a slot for whatever the user typed with no exceptions
                 // (single letters, numbers, symbols, unknown words, etc.),
                 // unless they explicitly enabled skipTypedWord.
-                val slotTyped = if (typed.isNotEmpty()) typedWord else uncomposedTyped.orEmpty()
+                val slotTyped = if (typed.isNotEmpty()) typedSlotText(prefix, typedWord) else uncomposedTyped.orEmpty()
                 val keepTyped = !state.settings.suggestionStrip.skipTypedWord && slotTyped.isNotEmpty() &&
                     state.composer.phoneticLanguage == null && completing == null &&
                     !state.secureField
@@ -39675,7 +39715,7 @@ open class WMKeyboardService : InputMethodService() {
             val openers = typed.isEmpty() && uncomposedTyped == null &&
                 previousWord == WordContext.SENTENCE_START && again.isEmpty()
             val stripTyped = when {
-                typed.isNotEmpty() && !state.composer.isTransliterating -> typed
+                typed.isNotEmpty() && !state.composer.isTransliterating -> typedSlotText(prefix, typed)
                 typed.isEmpty() -> uncomposedTyped
                 else -> null
             }
@@ -39691,7 +39731,7 @@ open class WMKeyboardService : InputMethodService() {
             val ahead = commitResolution?.takeIf { it.typed == typed }
             // Space takes the top suggestion: the word it will put in is
             // marked the way a correction is, where there is no correction.
-            val head = if (ahead?.isPhonetic == true || ahead?.correction != null) {
+            val head = if (ahead?.isPhonetic == true || ahead?.correction != null || prefix.isNotEmpty()) {
                 null
             } else {
                 stripHeadForSpace(state, typed, results)
@@ -40497,6 +40537,37 @@ open class WMKeyboardService : InputMethodService() {
                 it.copy(suggestions = emptyList(), octopus = emptyMap(), emojiSuggestions = emptyList(), stripTyped = null)
             }
             return
+        }
+        if (composing.isNotEmpty() && composingPrefix.isNotEmpty()) {
+            val pickState = _uiState.value
+            val currentTyped = if (pickState.composer.isTransliterating) {
+                pickState.composer.composeBuffer(composing.toString())
+            } else {
+                composing.toString()
+            }
+            if (suggestion == typedSlotText(composingPrefix, currentTyped)) {
+                val after = ic.getTextAfterCursor(1, 0)
+                val autoSpace = pickState.settings.suggestionStrip.autoSpaceAfterSuggestionFor(pickState.language.id) &&
+                    currentTyped.lastOrNull()?.isWhitespace() != true &&
+                    !spendNoSpaceOnPick() &&
+                    !composingInsideWord(ic, pickState, after)
+                val spaced = autoSpace && spaceToStepOver(after)
+                val tail = if (autoSpace && !spaced) " " else ""
+                ic.commitText(currentTyped + tail, pickCaretOffset(spaced))
+                composing = StringBuilder()
+                uncomposedTyped = null
+                numberRun = null
+                _uiState.update {
+                    it.copy(
+                        composingPreview = "",
+                        suggestions = emptyList(),
+                        octopus = emptyMap(),
+                        emojiSuggestions = emptyList(),
+                        stripTyped = null,
+                    )
+                }
+                return
+            }
         }
         // A caret sitting inside a word: the pick replaces that word where it
         // is rather than landing at the caret and splitting it in two (#32).
