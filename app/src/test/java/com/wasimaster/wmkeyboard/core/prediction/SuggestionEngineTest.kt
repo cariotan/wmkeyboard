@@ -2268,6 +2268,28 @@ class SuggestionEngineTest {
         assertEquals("Conan", e.suggest("Conan", previousWord = null).first())
     }
 
+    @Test fun knownWordFirstDoesNotOverrideShadowedApostropheContraction() {
+        val dictionary = Trie().apply {
+            insert("dont", 80)
+            insert("don't", 500)
+            insert("ill", 200)
+            insert("i'll", 500)
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null)).apply {
+            knownWordFirst = true
+            apostropheFixes = true
+        }
+        // "dont" is in the corpus list, but apostrophe repair shadows it with "don't".
+        val dontSuggestions = e.suggest("dont", previousWord = null)
+        assertEquals("don't", dontSuggestions.first())
+        assertTrue("dont" in dontSuggestions)
+        // An ambiguous word ("ill" vs "I'll") is NOT shadowed, so knownWordFirst keeps "ill" first.
+        assertEquals("ill", e.suggest("ill", previousWord = null).first())
+        // If the user hides "don't", "dont" is no longer shadowed and leads as typed.
+        e.blacklist = setOf("don't")
+        assertEquals("dont", e.suggest("dont", previousWord = null).first())
+    }
+
     @Test fun maxLengthDifferenceFiltersSuggestionsByLength() {
         val dictionary = Trie().apply {
             insert("wo", 20)

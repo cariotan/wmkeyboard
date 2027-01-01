@@ -16723,6 +16723,22 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /**
+     * Back to the letters once a word is picked from the suggestion bar while
+     * on ?123: tapping a word chip finishes the detour into symbols and resumes
+     * typing letters.
+     */
+    private fun returnFromSymbolsAfterSuggestion() {
+        if (currentInputConnection == null) return
+        val state = _uiState.value
+        if (state.layoutMode != LayoutMode.SYMBOLS &&
+            state.layoutMode != LayoutMode.SYMBOLS_SHIFTED
+        ) {
+            return
+        }
+        _uiState.update { restoreCapsLockOverSymbols(it).copy(layoutMode = LayoutMode.LETTERS) }
+    }
+
+    /**
      * True while the symbols are showing over a caps lock the user set on the
      * letters. [toggleSymbols] puts the lock down on the way in (#613), and
      * every way back to the letters from ?123 puts it up again: an apostrophe
@@ -40554,8 +40570,12 @@ open class WMKeyboardService : InputMethodService() {
     fun onSuggestionTapped(suggestion: String) {
         // Of the word already committed, and about to be replaced.
         if (stripHeld()) return
-        if (takeHomophone(suggestion)) return
+        if (takeHomophone(suggestion)) {
+            returnFromSymbolsAfterSuggestion()
+            return
+        }
         handleSuggestionTapped(suggestion)
+        returnFromSymbolsAfterSuggestion()
         if (_uiState.value.panel == PanelMode.HANDWRITING) OnyxInkLifecycle.pulseForExternalUpdate()
     }
 

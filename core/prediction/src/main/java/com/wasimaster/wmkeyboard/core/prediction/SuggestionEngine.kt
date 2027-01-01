@@ -5374,11 +5374,18 @@ class SuggestionEngine(
         // hold the fused misspelling as a word and the real spelling hardly
         // at all (#215, #240).
         var recased: String? = null
+        var apostropheShadowed = false
         if (!ambiguous) {
             apostropheReading(lower)?.let {
                 merged.merge(it.spelling, it.score, ::maxOf)
                 it.typedScore?.let { lifted -> merged.merge(lower, lifted, ::maxOf) }
-                if (it.shadowed && it.spelling.equals(lower, ignoreCase = true)) recased = it.spelling
+                if (it.shadowed) {
+                    if (it.spelling.equals(lower, ignoreCase = true)) {
+                        recased = it.spelling
+                    } else {
+                        apostropheShadowed = true
+                    }
+                }
             }
             // The same for a compound typed without its hyphen: "чтото" is
             // *что-то*, "wellpaid" is *well-paid*.
@@ -5593,7 +5600,15 @@ class SuggestionEngine(
             // Again after the model's pass, which may have moved them.
             if (formsLead) list.partition(isForm).let { it.first + it.second } else list
         }.let { emailsAfterWords(it, lower) }
-            .let { knownWordLeads(it, sorted.map { p -> p.first }, lower, recased, !ambiguous && (known || isKnownWord(composing))) }
+            .let {
+                knownWordLeads(
+                    it,
+                    sorted.map { p -> p.first },
+                    lower,
+                    recased,
+                    !ambiguous && !apostropheShadowed && (known || isKnownWord(composing)),
+                )
+            }
             .let { accentTwinBeside(it, lower, accentTwin, minOf(limit, phoneticSlots)) }
         if (caseExact) {
             // Expanded before the slice: one key can be two words here, and a
