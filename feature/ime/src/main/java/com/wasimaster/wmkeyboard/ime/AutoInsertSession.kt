@@ -23,13 +23,13 @@ internal data class AutoInsertSession(
 }
 
 /**
- * Selects the best suggestion for Auto Insert Mode to replace [typed] with, or
- * `null` if there is no distinct candidate to replace [typed].
+ * Selects the best suggestion for Auto Insert Mode to commit for [typed], or
+ * `null` if there is no non-blank candidate.
  *
- * Prefers an explicit [autocorrectWord] when present and different from [typed];
- * otherwise takes the top suggestion from [suggestions] when it differs from
- * [typed]. Exact matches are skipped so typing a word that already matches the
- * top suggestion does not trigger a no-op replacement.
+ * Prefers an explicit [autocorrectWord] when present; otherwise takes the top
+ * suggestion from [suggestions]. Even when the top suggestion matches [typed],
+ * it is returned so Auto Insert Mode still commits the word, shows the green
+ * outline, and keeps the bar ready to swap.
  */
 internal fun chooseAutoInsertCandidate(
     typed: String,
@@ -37,10 +37,8 @@ internal fun chooseAutoInsertCandidate(
     autocorrectWord: String?,
 ): String? {
     if (typed.isEmpty()) return null
-    val best = autocorrectWord?.takeIf { it.isNotBlank() }
+    return autocorrectWord?.takeIf { it.isNotBlank() }
         ?: suggestions.firstOrNull { it.isNotBlank() }
-        ?: return null
-    return best.takeIf { it != typed }
 }
 
 /**

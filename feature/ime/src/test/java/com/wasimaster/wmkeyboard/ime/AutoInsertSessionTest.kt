@@ -28,13 +28,13 @@ class AutoInsertSessionTest {
     }
 
     @Test
-    fun `chooseAutoInsertCandidate returns null when best equals typed`() {
+    fun `chooseAutoInsertCandidate still selects best when it matches typed`() {
         val candidate = chooseAutoInsertCandidate(
             typed = "hello",
             suggestions = listOf("hello", "help"),
             autocorrectWord = null,
         )
-        assertNull(candidate)
+        assertEquals("hello", candidate)
     }
 
     @Test
