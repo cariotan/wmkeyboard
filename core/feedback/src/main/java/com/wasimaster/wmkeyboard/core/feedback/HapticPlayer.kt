@@ -129,11 +129,34 @@ object HapticPlayer {
         (5 + strengthPercent.coerceIn(1, 100) * 35 / 100).coerceIn(5, 40)
 
     /**
+     * Pulse duration for the one-shot fallback inside [playScaled].
+     *
+     * When the key style is [HapticStyle.CUSTOM] and the motor supports
+     * amplitude control, the user's chosen [durationMs] is preserved so only
+     * amplitude scales. For non-custom styles, [durationMs] is the unused
+     * Custom default (15 ms), which feels noticeably weak as a raw one-shot
+     * even at full amplitude — so duration scales with [strengthPercent] too.
+     */
+    fun scaledFallbackDurationMs(
+        style: HapticStyle,
+        durationMs: Int,
+        strengthPercent: Int,
+        hasAmplitudeControl: Boolean,
+    ): Int = if (style == HapticStyle.CUSTOM && hasAmplitudeControl) {
+        durationMs
+    } else {
+        scaledDurationMs(strengthPercent)
+    }
+
+    /**
      * Plays a haptic whose strength can be overridden independently of the
      * main key-press haptic via [strengthPercent]:
      * - `< 0`: same as key press ([play] with the caller's [style]/[amplitude]/[durationMs]).
      * - `0`: silent (no vibration).
-     * - `1..100`: scales the vibration strength using [HapticStyle.SHARP] when
+     * - `100`: full strength using the user's chosen [style] (so 100% never
+     *   feels weaker than regular keys, and forces full amplitude 255 for
+     *   [HapticStyle.CUSTOM] / [HapticStyle.SHARP]).
+     * - `1..99`: scales the vibration strength using [HapticStyle.SHARP] when
      *   supported (unless [style] is [HapticStyle.CUSTOM]), or a scaled one-shot
      *   otherwise so strength changes are felt regardless of the chosen key style.
      */
@@ -153,6 +176,11 @@ object HapticPlayer {
             return
         }
         if (strengthPercent == 0) return
+        if (strengthPercent >= 100) {
+            val fullAmplitude = if (style == HapticStyle.CUSTOM || style == HapticStyle.SHARP) 255 else amplitude
+            play(context, style, fullAmplitude, durationMs, view, respectSystemSetting, asHardwareFeedback)
+            return
+        }
         if (respectSystemSetting && !systemTouchFeedbackOn(context)) return
         val targetAmplitude = scaledAmplitude(strengthPercent)
         val vibrator = vibratorFor(context)
@@ -171,7 +199,7 @@ object HapticPlayer {
             )
         } else {
             val hasAmp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
-            val targetDuration = if (hasAmp) durationMs else scaledDurationMs(strengthPercent)
+            val targetDuration = scaledFallbackDurationMs(style, durationMs, strengthPercent, hasAmp)
             play(
                 context,
                 HapticStyle.CUSTOM,
