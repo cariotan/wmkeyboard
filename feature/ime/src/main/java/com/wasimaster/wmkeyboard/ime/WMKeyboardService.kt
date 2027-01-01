@@ -13617,7 +13617,17 @@ open class WMKeyboardService : InputMethodService() {
                 caretStillAt(ic, newSelStart)
             ) {
                 if (ic.getTextBeforeCursor(text.length, 0)?.toString() == text) {
-                    ic.setComposingRegion(newSelStart - text.length, newSelStart)
+                    // Only re-arm the region when the live caret is proven to
+                    // still sit at [newSelStart]. An editor that declines
+                    // getExtractedText passes [caretStillAt] optimistically, so
+                    // a stale echo from an earlier edit (e.g. a deferred space
+                    // committed right before the first letter) would pair a
+                    // live readback of the first letter with the space's offset
+                    // and move the composing region onto the space, overwriting
+                    // it and stranding the first letter at the end of the word.
+                    if (caretProvenAt(ic, newSelStart)) {
+                        ic.setComposingRegion(newSelStart - text.length, newSelStart)
+                    }
                 } else {
                     // The caret is settled and what sits in front of it is not
                     // the buffer: the editor put other text there (a search
@@ -19832,54 +19842,66 @@ open class WMKeyboardService : InputMethodService() {
         // After a number's mark only a letter does (#679): "5," then "000"
         // is still one number.
         val numberGoesOn = spaceOwedAfterNumber && text.firstOrNull()?.isLetter() != true
-        if (spaceOwed && composing.isEmpty() && !numberGoesOn && owedSpaceHasTextBehind(ic) &&
+        val insertOwedSpace = spaceOwed && composing.isEmpty() && !numberGoesOn && owedSpaceHasTextBehind(ic) &&
             (text.firstOrNull()?.isLetterOrDigit() == true || opensModeWord || opensAfterMark || spacedAfterWord) &&
             (
                 state.settings.gesture.autoSpaceAfterGlide || state.settings.suggestionStrip.autoSpaceAfterSuggestion ||
                     spaceOwedByMark && state.settings.autoText.spaceAfterPunctuation ||
                     spaceOwedFromKey
                 )
-        ) {
-            ic.commitText(" ", 1)
-            invalidateExpectedSelection()
+        // Batch the deferred space with the first composing letter so the
+        // editor emits one selection update for " c" instead of an intermediate
+        // candidatesStart = -1 echo for " " while composing already holds "c".
+        val batchOwedSpaceWithWord = insertOwedSpace && isWordChar && composingMode && !elisionBreak
+        if (batchOwedSpaceWithWord) ic.beginBatchEdit()
+        try {
+            if (insertOwedSpace) {
+                ic.commitText(" ", 1)
+                invalidateExpectedSelection()
+            }
+            // A letter straight after an all-thumbs-up space may carry the word
+            // before it on instead (#747): the space goes, and the word is open
+            // again for this letter to join.
+            if (allUpSpaceBehind != null && isWordChar && composingMode && !elisionBreak && composing.isEmpty()) {
+                reopenAfterAllUpSpace(ic, state, allUpSpaceBehind, setOf(text.lowercase()))
+            }
+            // Keys typed into another word on Khipro are a piece of that word: a
+            // kar put back into কিঞ্চ|ত, not an English word (#986). Asked once,
+            // where the word starts, so the keystrokes after it pay nothing.
+            if (isWordChar && composingMode && !elisionBreak && composing.isEmpty() &&
+                state.composer.completionLanguage != null
+            ) {
+                completionInsideWord =
+                    ic.getTextBeforeCursor(1, 0)?.lastOrNull()?.let(WordContext::isWordChar) == true ||
+                    ic.getTextAfterCursor(1, 0)?.firstOrNull()?.let(::continuesWordAhead) == true
+            }
+            // A cluster-shaping layout's letter going straight into the field: its
+            // echo is a word being typed, see [clusterKeyTyped].
+            if (state.composer.isClusterShaping && !composingMode && composing.isEmpty() && !overSelection &&
+                text.isNotEmpty() && text.all { isComposingWordChar(it) }
+            ) {
+                clusterKeyTyped = text
+                clusterKeyTypedAt = SystemClock.uptimeMillis()
+            } else {
+                clusterKeyTyped = null
+            }
+            if (isWordChar && composingMode && !elisionBreak && composing.isEmpty() && !duetWord.active) {
+                spaceMixedWord(ic, state, text)
+            }
+            if (isWordChar && composingMode && !elisionBreak && duetTap(text)) {
+                consumeShift()
+                return
+            } else if (isWordChar && composingMode && !elisionBreak) {
+                if (composing.isEmpty()) reclaimLooseDigit(ic, loose, text, state)
+                appendComposing(bufferedKey(state, text, composing))
+                // A tapped word ends at the all-thumbs-up pause too (#676).
+                allUpArmed = true
+                updateComposingText(ic)
+            }
+        } finally {
+            if (batchOwedSpaceWithWord) ic.endBatchEdit()
         }
-        // A letter straight after an all-thumbs-up space may carry the word
-        // before it on instead (#747): the space goes, and the word is open
-        // again for this letter to join.
-        if (allUpSpaceBehind != null && isWordChar && composingMode && !elisionBreak && composing.isEmpty()) {
-            reopenAfterAllUpSpace(ic, state, allUpSpaceBehind, setOf(text.lowercase()))
-        }
-        // Keys typed into another word on Khipro are a piece of that word: a
-        // kar put back into কিঞ্চ|ত, not an English word (#986). Asked once,
-        // where the word starts, so the keystrokes after it pay nothing.
-        if (isWordChar && composingMode && !elisionBreak && composing.isEmpty() &&
-            state.composer.completionLanguage != null
-        ) {
-            completionInsideWord =
-                ic.getTextBeforeCursor(1, 0)?.lastOrNull()?.let(WordContext::isWordChar) == true ||
-                ic.getTextAfterCursor(1, 0)?.firstOrNull()?.let(::continuesWordAhead) == true
-        }
-        // A cluster-shaping layout's letter going straight into the field: its
-        // echo is a word being typed, see [clusterKeyTyped].
-        if (state.composer.isClusterShaping && !composingMode && composing.isEmpty() && !overSelection &&
-            text.isNotEmpty() && text.all { isComposingWordChar(it) }
-        ) {
-            clusterKeyTyped = text
-            clusterKeyTypedAt = SystemClock.uptimeMillis()
-        } else {
-            clusterKeyTyped = null
-        }
-        if (isWordChar && composingMode && !elisionBreak && composing.isEmpty() && !duetWord.active) {
-            spaceMixedWord(ic, state, text)
-        }
-        if (isWordChar && composingMode && !elisionBreak && duetTap(text)) {
-            consumeShift()
-        } else if (isWordChar && composingMode && !elisionBreak) {
-            if (composing.isEmpty()) reclaimLooseDigit(ic, loose, text, state)
-            appendComposing(bufferedKey(state, text, composing))
-            // A tapped word ends at the all-thumbs-up pause too (#676).
-            allUpArmed = true
-            updateComposingText(ic)
+        if (isWordChar && composingMode && !elisionBreak) {
             // A trigger set to expand immediately fires on this letter, with
             // nothing after it (`btw`, `;;addr`).
             if (tryImmediateExpansion(ic, text, state)) {
