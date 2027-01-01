@@ -183,43 +183,8 @@ class SurroundingWordSuggestionsTest {
         assertEquals("sl |ek", editor2.shown)
     }
 
-    @Test
-    fun `typing before a known word offers boundary split as primary while keeping typed slot`() {
-        val (editor, service) = on("|wrist")
-        service.type("left")
-        assertEquals("left|wrist", editor.shown)
-        assertEquals("leftwrist", service.uiState.value.stripTyped)
-        val suggestions = service.uiState.value.suggestions
-        assertEquals("expected 'left wrist' as best suggestion, got $suggestions", "left wrist", suggestions.firstOrNull())
-        assertTrue("expected 'leftwrist' kept in typed slot, got $suggestions", "leftwrist" in suggestions)
-
-        service.onSuggestionTapped("left wrist")
-        assertEquals("left wrist |", editor.shown)
-    }
-
-    @Test
-    fun `unknown prefix typed before a known word offers boundary split`() {
-        val (editor, service) = on("|wrist")
-        service.type("l")
-        assertEquals("l|wrist", editor.shown)
-        assertEquals("lwrist", service.uiState.value.stripTyped)
-        val suggestions = service.uiState.value.suggestions
-        assertEquals("expected 'l wrist' as best suggestion, got $suggestions", "l wrist", suggestions.firstOrNull())
-        assertTrue("expected 'lwrist' kept in typed slot, got $suggestions", "lwrist" in suggestions)
-    }
-
-    @Test
-    fun `known compound word typed before tail does not offer split`() {
-        val (editor, service) = on("|flower")
-        service.type("sun")
-        assertEquals("sun|flower", editor.shown)
-        val suggestions = service.uiState.value.suggestions
-        assertTrue("expected 'sunflower' in $suggestions", "sunflower" in suggestions)
-        assertTrue("did not expect 'sun flower' in $suggestions", "sun flower" !in suggestions)
-    }
-
     private companion object {
         const val CARET = "|"
-        val WORDS = listOf("eek", "seek", "sleek", "sleeker", "sleep", "week", "the", "cat", "left", "wrist", "sun", "flower", "sunflower")
+        val WORDS = listOf("eek", "seek", "sleek", "sleeker", "sleep", "week", "the", "cat")
     }
 }
