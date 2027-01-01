@@ -39537,6 +39537,30 @@ open class WMKeyboardService : InputMethodService() {
                         ranked
                     }
                     ).take(stripDepth)
+                // Typing in front of an existing word (`left|wrist`, `l|wrist`):
+                // when strip splits are enabled, the combined string is not a
+                // known word (so `sun|flower` stays `sunflower`), and the tail
+                // ahead of the caret is a known word, offer the exact cursor
+                // boundary split as the primary suggestion while keeping the
+                // unsplit typed text in the typed-word slot.
+                val boundarySplit = if (
+                    state.settings.suggestionStrip.stripSplits &&
+                    surroundingHead.isEmpty() &&
+                    typed.isNotEmpty() &&
+                    surroundingTail.isNotEmpty() &&
+                    state.composer.phoneticLanguage == null &&
+                    completing == null &&
+                    !state.composer.isTransliterating &&
+                    !engine.isKnownWord(fullTyped) &&
+                    engine.isKnownWord(surroundingTail)
+                ) {
+                    "$typed $surroundingTail"
+                } else {
+                    null
+                }
+                val suggestedWithBoundary = boundarySplit?.let { split ->
+                    (listOf(split) + suggested.filterNot { it.equals(split, ignoreCase = true) }).take(stripDepth)
+                } ?: suggested
                 // A28: a personal-dictionary shortcut typed in full offers its
                 // expansion as the top chip (e.g. "omw" → "on my way"). Prepended
                 // so it wins the primary slot; deduped against the word list.
@@ -39628,7 +39652,7 @@ open class WMKeyboardService : InputMethodService() {
                 } else {
                     emptyList()
                 }
-                val words = withTyped(withShortcut(suggested)).let { list ->
+                val words = withTyped(withShortcut(suggestedWithBoundary)).let { list ->
                     list.take(1) + hanja + list.drop(1)
                 }
                 // The same list, only longer, so the keys and the strip never

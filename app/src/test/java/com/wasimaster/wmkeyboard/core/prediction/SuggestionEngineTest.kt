@@ -1075,6 +1075,30 @@ class SuggestionEngineTest {
         assertEquals("Of the", e.suggest("Ofthe", previousWord = null).first())
     }
 
+    @Test fun unknownPrefixBeforeKnownSuffixOffersSplitOnStrip() {
+        val dictionary = Trie().apply {
+            insert("wrist", 5000)
+            insert("sun", 5000)
+            insert("flower", 5000)
+            insert("sunflower", 4000)
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
+            .apply { autocorrectSplits = true; stripSplits = true }
+        // Unknown single-letter prefix before a known word offers "l wrist" on the strip.
+        val lOut = e.suggest("lwrist", previousWord = null)
+        assertTrue("expected 'l wrist' in $lOut", "l wrist" in lOut)
+        // Multi-letter unknown prefix before a known word leads the strip.
+        assertEquals("xyz wrist", e.suggest("xyzwrist", previousWord = null).first())
+        // Strip-only: never forced by spacebar autocorrect.
+        assertNotEquals("l wrist", e.shouldAutocorrect("lwrist"))
+        assertNotEquals("xyz wrist", e.shouldAutocorrect("xyzwrist"))
+        // Known compound word is never split into "sun flower".
+        assertFalse("sun flower" in e.suggest("sunflower", previousWord = null))
+        // Respects stripSplits = false.
+        e.stripSplits = false
+        assertFalse("l wrist" in e.suggest("lwrist", previousWord = null))
+    }
+
     @Test fun contactNamesCompleteAndChain() {
         val contacts = ContactNames.fromNames(
             listOf("Wasi Mollik", "Wasim Akram", "Wasi Uddin")

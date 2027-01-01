@@ -4374,6 +4374,17 @@ class SuggestionEngine(
          * they outrank, which is what "both halves are clearly words" means. */
         private const val WEIGHT_SPLIT_DROPPED = 0.3
 
+        /**
+         * Weight for a strip-only unknown-prefix + known-suffix split
+         * ("lwrist" → "l wrist"): below [WEIGHT_SPLIT] and a single-letter
+         * deletion (`0.7`) so exact two-word splits and genuine typos still
+         * lead, while offering the split on the strip.
+         */
+        private const val WEIGHT_SPLIT_SUFFIX = 0.4
+
+        /** Shortest trailing known word that triggers [suffixSplitCandidate]. */
+        private const val SUFFIX_SPLIT_MIN_LENGTH = 4
+
         /** Letters that flank the spacebar on a QWERTY-family bottom row. */
         const val SPACE_ADJACENT_DEFAULT = "cvbnm"
 
@@ -5415,11 +5426,17 @@ class SuggestionEngine(
             // "Add missing spaces", which decides what space does. The join
             // the other way round is a different candidate that stays.
             if (!spelled && stripSplits) {
-                for (split in splitCandidates(lower, touch)) {
+                val splits = splitCandidates(lower, touch)
+                for (split in splits) {
                     // A letter tapped only half low reaches the strip on a
                     // pair the keyboard knows, the one it could be asked about.
                     if (split.dropped && !split.leaned && !knownPhrase(split.left, split.right)) continue
                     merged.merge(split.text, split.score, ::maxOf)
+                }
+                if (splits.none { !it.dropped } && !isLivePrefix(lower)) {
+                    suffixSplitCandidate(lower)?.let { split ->
+                        merged.merge(split.text, split.score, ::maxOf)
+                    }
                 }
             }
             // A whole Klingon word: its likeliest endings, below the list's own
@@ -6629,6 +6646,32 @@ class SuggestionEngine(
             }
         }
         return results
+    }
+
+    /**
+     * Strip-only fallback when an unknown typed run has no exact two-word
+     * split: if it ends with a known word of at least [SUFFIX_SPLIT_MIN_LENGTH]
+     * letters ("lwrist" → "l wrist"), offer inserting a space before the
+     * longest matching suffix. Never consulted by [splitCorrection].
+     */
+    private fun suffixSplitCandidate(word: String): SplitReading? {
+        if (word.length <= SUFFIX_SPLIT_MIN_LENGTH || !word.all(WordContext::isWordChar)) return null
+        for (i in 1..(word.length - SUFFIX_SPLIT_MIN_LENGTH)) {
+            val right = word.substring(i)
+            if (suppressed(right)) continue
+            val learned = if (userLexicon.isEstablished(right, learnedWordMinCount)) {
+                userLexicon.frequencyOf(right) * USER_WORD_WEIGHT
+            } else {
+                0
+            }
+            val rightFreq = maxOf(dictionaryFrequencyOf(right), learned)
+            if (rightFreq > 0) {
+                val left = word.substring(0, i)
+                val score = ln(1.0 + rightFreq * WEIGHT_SPLIT_SUFFIX)
+                return SplitReading("$left $right", score, dropped = false)
+            }
+        }
+        return null
     }
 
     /**
