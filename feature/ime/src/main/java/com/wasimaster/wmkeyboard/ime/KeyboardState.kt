@@ -4519,8 +4519,9 @@ data class KeyboardUiState(
      * The same question as [textEditSelecting] with a longer life: the panel's
      * toggle belongs to the panel and dies when one opens or closes, while this
      * one is a mode the user armed from the bar and can see lit there, so it
-     * survives panels, caret moves and everything else until it is tapped off
-     * or the field changes. Read them together through [selectingText].
+     * survives panels and caret moves until it is tapped off, the field
+     * changes, or the user finishes the selection with an action like copy,
+     * cut, paste, delete, or typing. Read them together through [selectingText].
      */
     val selectionMode: Boolean = false,
     /**

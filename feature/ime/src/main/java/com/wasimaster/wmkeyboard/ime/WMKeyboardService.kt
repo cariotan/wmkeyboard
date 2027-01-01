@@ -15559,6 +15559,9 @@ open class WMKeyboardService : InputMethodService() {
             consumeShift()
             return
         }
+        // Typing into or deleting from the field finishes a selection, so the
+        // toolbar's Selection mode tool turns itself off automatically.
+        if (key.action.typesIntoField()) disarmSelectionMode()
         // A pending morse sequence commits before any non-morse key acts, so
         // "··· <space>" spells "s " rather than losing the s — the same
         // flush-before contract the composing buffer has. Delete stays out of
@@ -18329,8 +18332,12 @@ open class WMKeyboardService : InputMethodService() {
                 } else {
                     captureCaretTo(before.collapsed().caretAt(before.selectionEnd))
                 }
+                disarmSelectionMode()
             }
-            CaptureSelectionAction.PASTE -> capturePaste()
+            CaptureSelectionAction.PASTE -> {
+                capturePaste()
+                disarmSelectionMode()
+            }
             CaptureSelectionAction.UNDO -> captureUndo(target, before)
             CaptureSelectionAction.REDO -> captureRedo(target, before)
         }
@@ -21739,6 +21746,7 @@ open class WMKeyboardService : InputMethodService() {
         if (learnOfferWord != null) clearLearnOffer()
         if (correctionOfferFor != null) clearCorrectionOffer()
         closeRecentClips()
+        disarmSelectionMode()
         // Likewise a word of contracted braille: backspace takes back its last cell.
         if (brailleWord.isNotEmpty()) {
             brailleWord.setLength(brailleWord.length - 1)
@@ -23469,6 +23477,7 @@ open class WMKeyboardService : InputMethodService() {
      * something surprising.
      */
     private fun onForwardDelete() {
+        disarmSelectionMode()
         // Every keyboard-owned field has a caret now (#161), so every one of
         // them has an "after the cursor" to delete from.
         if (captureForwardDelete()) return
@@ -23573,6 +23582,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun onForwardDeleteWord(held: Boolean = false) {
+        disarmSelectionMode()
         // Every box that eats keystrokes has no "after the cursor" of its own,
         // which is the whole reason [onForwardDelete] stands down in one; a
         // word step has no more business reaching past it than a character one.
@@ -24467,6 +24477,7 @@ open class WMKeyboardService : InputMethodService() {
      * deletes one character, as its delete key would.
      */
     private fun deleteLine(forward: Boolean) {
+        disarmSelectionMode()
         if (backspaceEditsBuffer()) {
             if (forward) onForwardDelete() else onDelete()
             return
@@ -24545,6 +24556,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun onDeleteWord(held: Boolean = false) {
+        disarmSelectionMode()
         // A panel search owns the backspace key while it is open; word-deleting
         // the real field behind it would edit text the user cannot see. The
         // same goes for every other box that eats keystrokes — a plugin's text
@@ -25225,6 +25237,7 @@ open class WMKeyboardService : InputMethodService() {
             val now = _uiState.value.captureCaretText()
             if (target != null && now != null && deleteSwipeUnits > 0 && now.hasSelection) {
                 captureWrite(target, now, now.withoutSelection())
+                disarmSelectionMode()
             } else {
                 captureCaretTo(start)
             }
@@ -25257,6 +25270,7 @@ open class WMKeyboardService : InputMethodService() {
         noteDeletedForLearning(expectedSelStart, expectedSelEnd)
         invalidateExpectedSelection()
         if (forward) trackForwardDeletion { ic.commitText("", 1) } else trackDeletion { ic.commitText("", 1) }
+        disarmSelectionMode()
         lastGestureWord = null
         lastRevertible = null
         clearSwapOffer()
@@ -67043,6 +67057,18 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /**
+     * Turns off the toolbar's Selection mode tool after an action that finishes
+     * a selection (copy, cut, paste, delete, or typing into the field). Leaves
+     * the Text-Edit panel's own [KeyboardUiState.textEditSelecting] and a held
+     * [KeyboardUiState.selectionHold] untouched.
+     */
+    private fun disarmSelectionMode() {
+        if (_uiState.value.selectionMode) {
+            _uiState.update { it.copy(selectionMode = false) }
+        }
+    }
+
+    /**
      * Disarms selection mode from every source at once.
      *
      * Both surfaces that switch it off — the tool and the panel's Select key —
@@ -68707,6 +68733,7 @@ open class WMKeyboardService : InputMethodService() {
         noteDeletedForLearning(expectedSelStart, expectedSelEnd)
         invalidateExpectedSelection()
         ic.commitText("", 1)
+        disarmSelectionMode()
     }
 
     private fun chatToggle(text: String, style: ChatStyle) {
@@ -69396,9 +69423,11 @@ open class WMKeyboardService : InputMethodService() {
                 // Unless that is switched off (#1753).
                 copySelection(ic, cut = false, wholeIfEmpty = copyCutTakesWhole())
                 _uiState.update { it.copy(textEditSelecting = false) }
+                disarmSelectionMode()
             }
             TextEditAction.PASTE -> {
                 if (!isClipboardAccessible()) return
+                disarmSelectionMode()
                 releaseUserShift()
                 if (pasteHeldImage() || privatePaste(ic) || pasteIntoNullField(ic)) return
                 val pasted = systemClipText()
@@ -69407,7 +69436,10 @@ open class WMKeyboardService : InputMethodService() {
                 notePasted(pasted)
                 purgeAfterPasswordPaste()
             }
-            TextEditAction.TYPE_CLIPBOARD -> typeClipboard(ic)
+            TextEditAction.TYPE_CLIPBOARD -> {
+                typeClipboard(ic)
+                disarmSelectionMode()
+            }
             // Handled above, before the composing text was committed.
             TextEditAction.BACKSPACE, TextEditAction.FORWARD_DELETE, TextEditAction.RETYPE_WORD,
             TextEditAction.NO_SPACE, TextEditAction.NO_SPACE_NEXT,
@@ -69436,6 +69468,7 @@ open class WMKeyboardService : InputMethodService() {
                 // on X do (#970), unless that is switched off (#1753).
                 copySelection(ic, cut = true, wholeIfEmpty = copyCutTakesWhole())
                 _uiState.update { it.copy(textEditSelecting = false) }
+                disarmSelectionMode()
                 releaseUserShift()
             }
         }
@@ -69783,7 +69816,17 @@ open class WMKeyboardService : InputMethodService() {
             TextEditAction.CLEAR_FIELD -> captureClear()
             else -> false
         }
-        if (handled && haptic) vibrate()
+        if (handled) {
+            when (action) {
+                TextEditAction.BACKSPACE, TextEditAction.PASTE, TextEditAction.TYPE_CLIPBOARD,
+                TextEditAction.DELETE_LINE, TextEditAction.DELETE_LINE_FORWARD,
+                TextEditAction.DELETE_TO_START, TextEditAction.DELETE_TO_END,
+                TextEditAction.CLEAR_FIELD,
+                -> disarmSelectionMode()
+                else -> Unit
+            }
+            if (haptic) vibrate()
+        }
         return handled
     }
 
@@ -69934,7 +69977,10 @@ open class WMKeyboardService : InputMethodService() {
         }
         // A long-pressed V over one of the keyboard's own boxes pastes into
         // the box, as the Paste key does (#434).
-        if (action == ClipboardKeyAction.PASTE && capturePaste()) return
+        if (action == ClipboardKeyAction.PASTE && capturePaste()) {
+            disarmSelectionMode()
+            return
+        }
         // And the rest act on the box too (#612): long-pressed A, C and X
         // selected and copied the app's text behind the panel instead.
         val boxAction = when (action) {
@@ -69965,14 +70011,17 @@ open class WMKeyboardService : InputMethodService() {
                 if (refuseNullFieldCopy()) return
                 copySelection(ic, cut = false, wholeIfEmpty = wholeIfEmpty)
                 _uiState.update { it.copy(textEditSelecting = false) }
+                disarmSelectionMode()
             }
             ClipboardKeyAction.CUT -> {
                 copySelection(ic, cut = true, wholeIfEmpty = wholeIfEmpty)
                 _uiState.update { it.copy(textEditSelecting = false) }
+                disarmSelectionMode()
                 releaseUserShift()
             }
             ClipboardKeyAction.PASTE -> {
                 if (!isClipboardAccessible()) return
+                disarmSelectionMode()
                 releaseUserShift()
                 if (pasteHeldImage() || privatePaste(ic) || pasteIntoNullField(ic)) return
                 val pasted = systemClipText()
@@ -72841,10 +72890,12 @@ open class WMKeyboardService : InputMethodService() {
         // A note under the Notes chip (#612): its whole text, as the Notes tool types it.
         if (item.isNote) {
             if (!insertNote(item.noteId)) return
+            disarmSelectionMode()
             clipSearchEnter.inserted(_uiState.value)
             closePanelAfterInsertIfEnabled()
             return
         }
+        disarmSelectionMode()
         vibrate()
         when (item.kind) {
             ClipKind.IMAGE -> commitImageClip(item)
@@ -74897,6 +74948,7 @@ open class WMKeyboardService : InputMethodService() {
     private fun clearWholeField() {
         val ic = currentInputConnection ?: return
         if (refuseNullFieldCopy()) return
+        disarmSelectionMode()
         dropComposingForSelectionEdit(ic)
         ic.beginBatchEdit()
         if (hasSelection(ic)) ic.commitText("", 1)
@@ -74918,6 +74970,7 @@ open class WMKeyboardService : InputMethodService() {
     private fun deleteToTextEdge(forward: Boolean) {
         val ic = currentInputConnection ?: return
         if (refuseNullFieldCopy()) return
+        disarmSelectionMode()
         dropComposingForSelectionEdit(ic)
         ic.beginBatchEdit()
         if (hasSelection(ic)) ic.commitText("", 1)
