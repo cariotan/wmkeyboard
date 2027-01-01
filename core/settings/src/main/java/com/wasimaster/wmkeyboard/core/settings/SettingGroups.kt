@@ -15,7 +15,7 @@ enum class SettingGroup(val id: String, private vararg val starts: String) {
     TYPING(
         "typing",
         "adapt_to_taps", "add_words_to_system_dictionary", "address_bar_space", "app_name_suggestions",
-        "ask_before_learning", "auto_apostrophe", "auto_capitalize", "auto_close_", "auto_space_", "autocorrect",
+        "ask_before_learning", "auto_apostrophe", "auto_capitalize", "auto_close_", "auto_insert_", "auto_space_", "autocorrect",
         "autopilot_", "backspace_", "block_offensive_words", "capital_flick", "capitals_by_app", "caps_lock_",
         "compound_units", "contact_", "context_", "continue_lists", "copy_cut_whole_field", "corrections_version",
         "curly_apostrophe", "cursor_word_", "custom_dict_version", "default_wordlist_size", "delete_", "dictionary_",

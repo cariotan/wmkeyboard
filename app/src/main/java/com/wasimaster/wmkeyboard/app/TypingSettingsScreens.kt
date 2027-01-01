@@ -27,6 +27,8 @@ import com.wasimaster.wmkeyboard.core.media.hasNotificationAccess
 import com.wasimaster.wmkeyboard.core.prediction.OctopusKind
 import com.wasimaster.wmkeyboard.core.prediction.SlipFixes
 import com.wasimaster.wmkeyboard.core.prediction.UndoMemory
+import com.wasimaster.wmkeyboard.core.settings.AUTO_INSERT_DELAY_MAX_MS
+import com.wasimaster.wmkeyboard.core.settings.AUTO_INSERT_DELAY_MIN_MS
 import com.wasimaster.wmkeyboard.core.settings.FlickDistanceRange
 import com.wasimaster.wmkeyboard.core.settings.SpaceSwipeDistanceRange
 import com.wasimaster.wmkeyboard.core.settings.FlickReachRange
@@ -348,6 +350,7 @@ internal fun TypingCorrectionsSettings(
     val scope = rememberCoroutineScope()
     // What decides which rows the group holds; each row reads its own value.
     val autocorrectOn = settings.watch { it.correction.enabled }
+    val autoInsertOn = settings.watch { it.suggestionStrip.autoInsertMode }
     val undoChipOn = settings.watch { it.suggestionStrip.undoCorrectionChip }
     val detectionOn = settings.watch { it.suggestionStrip.languageDetection }
     val neuralOn = settings.watch { it.suggestionStrip.neuralContext }
@@ -583,6 +586,29 @@ internal fun TypingCorrectionsSettings(
         // Not autocorrect's own: learning from fixes made by hand, the strip's
         // spelling, filtering and ranking, and language detection all work
         // with autocorrect off, so they stay on the page with it off (#1112).
+        item {
+            ToggleSetting(
+                R.string.typing_auto_insert_mode_title,
+                stringResource(R.string.typing_auto_insert_mode_subtitle),
+                autoInsertOn,
+                info = stringResource(R.string.typing_auto_insert_mode_info),
+                default = SettingsDefaults.suggestionStrip.autoInsertMode,
+            ) { scope.launch { repository.setAutoInsertMode(it) } }
+        }
+        dependsOn(autoInsertOn) {
+            item {
+                SliderSetting(
+                    R.string.typing_auto_insert_delay_title,
+                    subtitle = stringResource(R.string.typing_auto_insert_delay_subtitle),
+                    value = settings.watch { it.suggestionStrip.autoInsertDelayMs }.toFloat(),
+                    range = AUTO_INSERT_DELAY_MIN_MS.toFloat()..AUTO_INSERT_DELAY_MAX_MS.toFloat(),
+                    steps = (AUTO_INSERT_DELAY_MAX_MS - AUTO_INSERT_DELAY_MIN_MS) / 100 - 1,
+                    display = { "%.1fs".format(it / 1000f) },
+                    info = stringResource(R.string.typing_auto_insert_delay_info),
+                    default = SettingsDefaults.suggestionStrip.autoInsertDelayMs.toFloat(),
+                ) { scope.launch { repository.setAutoInsertDelayMs(((it / 100f) + 0.5f).toInt() * 100) } }
+            }
+        }
         // The strip's two-word splits have their own switch apart from
         // "Add missing spaces" (#413).
         item(level = SettingLevel.ADVANCED) {
@@ -1287,6 +1313,7 @@ internal fun TypingSuggestionsSettings(
     val punctuationOn = settings.watch { it.suggestionStrip.punctuation }
     val nextWords = settings.watch { it.suggestionStrip.nextWords }
     val autocorrectOn = settings.watch { it.correction.enabled }
+    val autoInsertOn = settings.watch { it.suggestionStrip.autoInsertMode }
     val askBeforeLearning = settings.watch { it.suggestionStrip.askBeforeLearning }
     val scrollable = settings.watch { it.suggestionStrip.scrollable }
     val contactEmailsOn = settings.watch { it.suggestionSources.contactEmails }

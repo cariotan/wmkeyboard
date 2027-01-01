@@ -2190,7 +2190,7 @@ internal val LocalLiveUiState = staticCompositionLocalOf<State<KeyboardUiState>?
  */
 internal fun KeyboardUiState.withoutTypingFields(): KeyboardUiState =
     if (suggestions.isEmpty() && emojiSuggestions.isEmpty() && composingPreview.isEmpty() &&
-        nextLetterBias.isEmpty() && autocorrectWord == null && newWords.isEmpty() &&
+        nextLetterBias.isEmpty() && autocorrectWord == null && autoInsertedWord == null && newWords.isEmpty() &&
         stripTyped == null && sentenceOpeners.isEmpty() && punctuationSuggestions.isEmpty() &&
         phoneticCandidates.isEmpty() && octopus.isEmpty() && octopusGlide.isEmpty() &&
         stickerOffer == null && stripOffers.parts == null && !hasWordEdgeFields()
@@ -2203,6 +2203,7 @@ internal fun KeyboardUiState.withoutTypingFields(): KeyboardUiState =
             composingPreview = "",
             nextLetterBias = emptyMap(),
             autocorrectWord = null,
+            autoInsertedWord = null,
             newWords = emptySet(),
             stripTyped = null,
             sentenceOpeners = emptyList(),
@@ -2251,6 +2252,7 @@ private fun KeyboardUiState.withTypingFrom(live: KeyboardUiState): KeyboardUiSta
         composingPreview = live.composingPreview,
         nextLetterBias = live.nextLetterBias,
         autocorrectWord = live.autocorrectWord,
+        autoInsertedWord = live.autoInsertedWord,
         newWords = live.newWords,
         stripTyped = live.stripTyped,
         sentenceOpeners = live.sentenceOpeners,
@@ -2283,7 +2285,7 @@ internal fun withLiveTyping(state: KeyboardUiState): KeyboardUiState {
     val now = live.value
     return remember(
         state, now.suggestions, now.emojiSuggestions, now.composingPreview,
-        now.nextLetterBias, now.autocorrectWord, now.newWords,
+        now.nextLetterBias, now.autocorrectWord, now.autoInsertedWord, now.newWords,
         now.stripTyped, now.sentenceOpeners, now.punctuationSuggestions, now.phoneticCandidates,
         now.octopus, now.octopusGlide, now.stickerOffer, now.stripOffers.parts,
         now.wordComposing, now.caretAtFieldStart, now.smart, now.joinSuggestion,
@@ -2294,6 +2296,7 @@ internal fun withLiveTyping(state: KeyboardUiState): KeyboardUiState {
             state.composingPreview == now.composingPreview &&
             state.nextLetterBias === now.nextLetterBias &&
             state.autocorrectWord == now.autocorrectWord &&
+            state.autoInsertedWord == now.autoInsertedWord &&
             state.newWords === now.newWords &&
             state.stripTyped == now.stripTyped &&
             state.sentenceOpeners === now.sentenceOpeners &&
@@ -5198,13 +5201,25 @@ private fun TopBar(
     // then the only way to the tools.
     val stripButtonSwipes = state.settings.stripToolboxSwipes()
     val toolsSwiped = rememberUpdatedState(onPinnedTools)
+    val autoInsertOutline = !showToolbar && state.autoInsertedWord != null
     Box(
         Modifier
             .fillMaxWidth()
             .height(if (stripFolded) 0.dp else stripHeight(state))
             .then(if (stripFolded) Modifier.clipToBounds() else Modifier)
             .graphicsLayer()
-            .barRowFill(if (showToolbar) toolbarFill else null),
+            .barRowFill(if (showToolbar) toolbarFill else null)
+            .then(
+                if (autoInsertOutline) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = AutoInsertOutlineColor,
+                        shape = RoundedCornerShape(6.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     ) {
     if (state.moreSuggestions.isNotEmpty()) MoreSuggestionsPopup(state, moreHold)
     Row(
@@ -6980,6 +6995,7 @@ private fun RowScope.StripWords(
                 leadWord = state.stripTyped.takeIf { state.settings.suggestionStrip.typedWordFirst && !glideStripOnly },
                 fitMore = state.settings.suggestionStrip.fitMoreWords && !glideStripOnly,
                 autocorrectWord = state.autocorrectWord,
+                autoInsertedWord = state.autoInsertedWord,
                 // A fixed phonetic strip leads with the word as typed, not
                 // with what a space writes; the bold follows the latter.
                 primaryWord = if (state.fixedPhoneticStrip()) state.autocorrectWord.orEmpty() else null,
@@ -7154,6 +7170,9 @@ private fun RowScope.StripWords(
 
 /** How many slots past its count a strip of short words may grow to (#970). */
 internal const val FitMoreExtraSlots = 3
+
+/** Green outline colour marking the suggestion bar when Auto Insert Mode replaces a word. */
+private val AutoInsertOutlineColor = Color(0xFF4CAF50)
 
 /**
  * The most slots, from [slotCount] up to [FitMoreExtraSlots] more, in which
@@ -7416,6 +7435,8 @@ internal fun RowScope.LatinSuggestionChips(
     fitMore: Boolean = false,
     /** The word autocorrect has decided a space will put in, or null (#90). */
     autocorrectWord: String? = null,
+    /** The word currently inserted by Auto Insert Mode, outlined in green while active. */
+    autoInsertedWord: String? = null,
     /**
      * The colour for a word no list, dictionary, contact or spell checker
      * knows (#1098), or null to draw such words like any other.
@@ -7668,6 +7689,12 @@ internal fun RowScope.LatinSuggestionChips(
             DisposableEffect(glideTargets, suggestion) {
                 onDispose { glideTargets.remove(suggestion) }
             }
+            val isAutoInserted = autoInsertedWord != null &&
+                if (autoInsertedWord in candidates) {
+                    suggestion == autoInsertedWord
+                } else {
+                    suggestion.equals(autoInsertedWord, ignoreCase = true)
+                }
             Box(
                 modifier = slotModifier
                     .fillMaxHeight()
@@ -7679,6 +7706,17 @@ internal fun RowScope.LatinSuggestionChips(
                                 .padding(horizontal = 2.dp, vertical = SuggestionPillInset)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (index == primaryIndex) primaryPill else pill)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        if (isAutoInserted) {
+                            Modifier
+                                .padding(horizontal = 2.dp, vertical = SuggestionPillInset)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AutoInsertOutlineColor.copy(alpha = 0.14f))
+                                .border(1.5.dp, AutoInsertOutlineColor, RoundedCornerShape(8.dp))
                         } else {
                             Modifier
                         },

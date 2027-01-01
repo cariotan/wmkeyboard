@@ -3623,6 +3623,9 @@ const val ACTION_POSITION_MAX = 7
 
 /** The most declines [AutocorrectSettings.stopAfterDeclines] can ask for. */
 const val MAX_STOP_AFTER_DECLINES = 5
+const val AUTO_INSERT_DELAY_MIN_MS = 300
+const val AUTO_INSERT_DELAY_MAX_MS = 3000
+const val AUTO_INSERT_DELAY_DEFAULT_MS = 1000
 
 /** The highest [AutocorrectSettings.typoPercent] the slider offers. */
 const val MAX_TYPO_PERCENT = 50
@@ -13628,6 +13631,16 @@ data class SuggestionStripSettings(
      */
     val autoSpaceAfterSuggestion: Boolean = true,
     /**
+     * Auto insert mode: after pausing for [autoInsertDelayMs] while typing a
+     * word, automatically replace what was typed with the top suggestion
+     * (without a trailing space) while keeping the suggestion bar frozen and
+     * outlined in green so another suggestion — or what you typed — can be
+     * tapped to swap it in place.
+     */
+    val autoInsertMode: Boolean = false,
+    /** Pause duration in milliseconds before [autoInsertMode] fires. */
+    val autoInsertDelayMs: Int = AUTO_INSERT_DELAY_DEFAULT_MS,
+    /**
      * Languages a pick commits bare in while [autoSpaceAfterSuggestion] stays
      * on for the rest (#813): Bangla words take their case markers, postpositions
      * and suffixes straight after a suggestion, so the space is wrong more
@@ -15249,6 +15262,8 @@ class SettingsRepository(private val context: Context) {
         private val SYMBOLS_RETURN_ON_SEND = booleanPreferencesKey("symbols_return_on_send")
         private val BACK_LEAVES_SYMBOLS = booleanPreferencesKey("back_leaves_symbols")
         private val AUTO_SPACE_AFTER_SUGGESTION = booleanPreferencesKey("auto_space_after_suggestion")
+        private val AUTO_INSERT_MODE = booleanPreferencesKey("auto_insert_mode")
+        private val AUTO_INSERT_DELAY_MS = intPreferencesKey("auto_insert_delay_ms")
         private val SPACE_AFTER_SUGGESTION_OFF_LANGS =
             stringSetPreferencesKey("space_after_suggestion_off_langs")
         private val SKIP_TYPED_WORD = booleanPreferencesKey("skip_typed_word")
@@ -18397,6 +18412,11 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.suggestionStrip.nextWordModel,
             autoSpaceAfterSuggestion = p[AUTO_SPACE_AFTER_SUGGESTION]
                 ?: defaults.suggestionStrip.autoSpaceAfterSuggestion,
+            autoInsertMode = p[AUTO_INSERT_MODE]
+                ?: defaults.suggestionStrip.autoInsertMode,
+            autoInsertDelayMs = p[AUTO_INSERT_DELAY_MS]
+                ?.coerceIn(AUTO_INSERT_DELAY_MIN_MS, AUTO_INSERT_DELAY_MAX_MS)
+                ?: defaults.suggestionStrip.autoInsertDelayMs,
             spaceAfterSuggestionOffLangs = p[SPACE_AFTER_SUGGESTION_OFF_LANGS]
                 ?: defaults.suggestionStrip.spaceAfterSuggestionOffLangs,
             addressBarSpaceWaits = AddressBarSpacePrefs.waits(p) ?: defaults.suggestionStrip.addressBarSpaceWaits,
@@ -27465,6 +27485,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoSpaceAfterSuggestion(value: Boolean) =
         editPrefs { it[AUTO_SPACE_AFTER_SUGGESTION] = value }
+
+    suspend fun setAutoInsertMode(value: Boolean) =
+        editPrefs { it[AUTO_INSERT_MODE] = value }
+
+    suspend fun setAutoInsertDelayMs(value: Int) =
+        editPrefs {
+            it[AUTO_INSERT_DELAY_MS] = value.coerceIn(AUTO_INSERT_DELAY_MIN_MS, AUTO_INSERT_DELAY_MAX_MS)
+        }
 
     /**
      * Turn the space after a picked suggestion on or off for one language

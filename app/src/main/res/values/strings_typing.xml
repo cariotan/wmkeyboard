@@ -80,6 +80,14 @@
     <string name="typing_spacebar_preview_subtitle">The spacebar shows the word that space will put in</string>
     <string name="typing_spacebar_preview_info">When space is going to change the word you\'re typing, the spacebar shows the new word instead of its label. Type another letter and the label comes back until the keyboard knows what space will do with the longer word. If the spacebar shows a word, space puts in exactly that word. It shows a word only when the change is certain, so space may still correct a word when nothing is shown: when you type fast, in a web or email address, or when a snippet could expand. Nothing is shown on keyboards that convert what you type, such as Pinyin, Japanese and T9. A screen reader reads the word with the key. Off by default.</string>
 
+    <string name="typing_auto_insert_mode_title">Auto insert mode</string>
+    <string name="typing_auto_insert_mode_subtitle">After a pause while typing, replace the word with the top suggestion and keep the bar ready to swap</string>
+    <string name="typing_auto_insert_mode_info">While you type a word, pausing for the delay below replaces what you typed with the best suggestion — with no trailing space — and outlines the suggestion bar in green. The suggestions stay in the bar (including what you typed), so you can tap any other suggestion to swap it in place, or press backspace to revert. A space is added only when you type the next word. Off by default.</string>
+
+    <string name="typing_auto_insert_delay_title">Auto insert delay</string>
+    <string name="typing_auto_insert_delay_subtitle">How long to pause before the top suggestion is inserted</string>
+    <string name="typing_auto_insert_delay_info">Sets how long you must pause after adding text before Auto insert mode replaces what you typed with the top suggestion. Lower values insert sooner; higher values give you more time between keystrokes. Default is 1.0 s.</string>
+
     <string name="typing_context_rerank_title">Context-aware suggestions</string>
     <string name="typing_context_rerank_subtitle">Reorder suggestions by the words around them</string>
     <string name="typing_context_rerank_info">The keyboard reorders the top suggestions with the words you typed before them: your own word pairs, common English pairs, and words from the current conversation. The reorder applies only when there is real evidence, so the usual order stays for unfamiliar contexts. This never changes which word autocorrect applies.</string>

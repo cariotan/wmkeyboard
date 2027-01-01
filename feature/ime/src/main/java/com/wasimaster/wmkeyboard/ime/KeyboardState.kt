@@ -4324,6 +4324,13 @@ data class KeyboardUiState(
      */
     val autocorrectWord: String? = null,
     /**
+     * The word currently in the text field after Auto Insert Mode replaced what
+     * the user typed on a pause, or null when no auto-insert swap session is
+     * active. While non-null, the suggestion bar is outlined in green and
+     * tapping another chip swaps this word in place.
+     */
+    val autoInsertedWord: String? = null,
+    /**
      * Which of [suggestions] nothing knows yet, lower-cased: in no word list,
      * not in the personal dictionary, not a contact, an app or a spelling
      * the spell checker accepts (#1098). The strip draws them in

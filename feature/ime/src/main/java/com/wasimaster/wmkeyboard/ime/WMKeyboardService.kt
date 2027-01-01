@@ -2564,6 +2564,8 @@ open class WMKeyboardService : InputMethodService() {
                 duetJob?.cancel()
                 duetWord.clear()
                 allUpArmed = false
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
                 liftEnds = false
                 lettersAtTouch = 0
                 reopenedWord = null
@@ -2902,6 +2904,7 @@ open class WMKeyboardService : InputMethodService() {
         }
         uncomposedTyped = null
         composing.append(text)
+        autoInsertArmed = true
         if (composingTouch.size == composing.length - text.length) {
             // A compound's hyphen is not a letter the touch model could have
             // meant another key for, and it is usually typed on another layer
@@ -4593,6 +4596,8 @@ open class WMKeyboardService : InputMethodService() {
             }
             composing.isNotEmpty() -> {
                 allUpArmed = false
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
                 commitComposing(ic, autocorrect = false, fixApostrophes = state.settings.autoText.apostrophe)
                 pendingWordSpace = false
             }
@@ -13494,11 +13499,12 @@ open class WMKeyboardService : InputMethodService() {
         // arming is the commit's own echo and records the anchor, anything
         // that moves the caret afterwards disarms them.
         if (lastRevertible != null || lastGestureWord != null || pendingAutoSpace ||
-            pendingWordSpace || deferredWordSpace || twoThumbWordBehind
+            pendingWordSpace || deferredWordSpace || twoThumbWordBehind || autoInsertSession != null
         ) {
             val settling = SystemClock.uptimeMillis() - revertArmedAt < REVERT_SETTLE_MS
             fun disarm() {
                 lastRevertible = null
+                clearAutoInsertSession(clearStrip = true)
                 // The chips describe text at a caret position that has just
                 // stopped being where the caret is.
                 clearSwapOffer()
@@ -13700,7 +13706,7 @@ open class WMKeyboardService : InputMethodService() {
         // active word still being composed in place, or a range selection being
         // dragged out, only refreshes the chips.
         if ((!wasComposing || composingDropped || composingReplaced) && composing.isEmpty() &&
-            newSelStart == newSelEnd
+            newSelStart == newSelEnd && autoInsertSession == null
         ) {
             currentInputConnection?.let { restartSuggestionsAtCursor(it, newSelStart, ownSpace = ownSpaceEcho) }
         } else {
@@ -14267,6 +14273,9 @@ open class WMKeyboardService : InputMethodService() {
         super.onFinishInput()
         deferredWordSpace = false
         captureMarkSpace = null
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
+        clearAutoInsertSession()
         captureTypedWord = null
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
@@ -14309,6 +14318,9 @@ open class WMKeyboardService : InputMethodService() {
         // Nor does a space a letter could take back, or the band over its pause (#747).
         allUpSpace = null
         if (_uiState.value.allUpCountdown != null) _uiState.update { it.copy(allUpCountdown = null) }
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
+        clearAutoInsertSession()
         // The next show is a first show, which the app answers itself.
         boardTopForReveal = -1
         // The next keyboard says which microphone its first dictation uses.
@@ -19379,6 +19391,8 @@ open class WMKeyboardService : InputMethodService() {
         pendingPunctuationSpace = false
         val spaceOwed = deferredWordSpace
         deferredWordSpace = false
+        cancelAutoInsertTimer()
+        clearAutoInsertSession()
         val spaceOwedByMark = spaceOwed && deferredSpaceAfterMark
         deferredSpaceAfterMark = false
         val spaceOwedAfterNumber = spaceOwedByMark && deferredSpaceAfterNumber
@@ -21700,6 +21714,8 @@ open class WMKeyboardService : InputMethodService() {
         // A word being corrected is not finished: the all-thumbs-up pause
         // waits for the next letter before it types anything (#676).
         allUpArmed = false
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
         // Backspace is the answer "no" to an add-word chip: the user is taking
         // the word back rather than keeping it, so the offer goes with it. The
         // near-miss chip goes for the plainer reason that the word it is about
@@ -21762,6 +21778,30 @@ open class WMKeyboardService : InputMethodService() {
         // behind the keyboard — including when the caret is already at the
         // start and there is nothing to take.
         if (captureBackspace()) return
+        autoInsertSession?.let { session ->
+            if (composing.isEmpty()) {
+                clearAutoInsertSession()
+                val ic = currentInputConnection
+                if (ic != null && session.insertedWord != session.originalTyped &&
+                    ic.getTextBeforeCursor(session.insertedWord.length, 0)?.toString() == session.insertedWord
+                ) {
+                    deferredWordSpace = false
+                    deferredSpaceAfterMark = false
+                    deferredSpaceAfterNumber = false
+                    deferredSpaceFromKey = false
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(session.insertedWord.length, 0)
+                    ic.setComposingText(session.originalTyped, 1)
+                    ic.endBatchEdit()
+                    composing = StringBuilder(session.originalTyped)
+                    composingPrefix = ""
+                    revision = null
+                    _uiState.update { it.copy(composingPreview = session.originalTyped) }
+                    refreshSuggestions()
+                    return
+                }
+            }
+        }
         deleteFromField()
     }
 
@@ -22252,6 +22292,8 @@ open class WMKeyboardService : InputMethodService() {
                 splitReopenedWord(ic)
                 // Still being typed: the lift off Backspace must not end it.
                 allUpArmed = false
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
                 return
             }
             TwoThumbBackspaceStep.DELETE_AUTO_SPACE -> {
@@ -24640,6 +24682,8 @@ open class WMKeyboardService : InputMethodService() {
             duetGeneration++
             allUpJob?.cancel()
             allUpArmed = false
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
             reopenedWord = null
             composing.setLength(0)
             composingPrefix = ""
@@ -24730,6 +24774,8 @@ open class WMKeyboardService : InputMethodService() {
         duetGeneration++
         allUpJob?.cancel()
         allUpArmed = false
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
         reopenedWord = null
         recordStat { onBackspace(System.currentTimeMillis(), SystemClock.uptimeMillis()) }
         clearCaretWord()
@@ -25444,6 +25490,9 @@ open class WMKeyboardService : InputMethodService() {
         if (typeArmedAccent()) return
         glueNextWord = false
         setNoSpaceArmed(false)
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
+        clearAutoInsertSession()
         // Ahead of the input-connection check: every keyboard-owned field must
         // take a space — or spend the press — even in a window that has no
         // editor focused at all. A typing test scores space as the word
@@ -25468,6 +25517,10 @@ open class WMKeyboardService : InputMethodService() {
         val spaceWasDeferred = deferredWordSpace
         val markSpaceHeld = deferredWordSpace && deferredSpaceAfterMark
         deferredWordSpace = false
+        captureMarkSpace = null
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
+        clearAutoInsertSession()
         deferredSpaceAfterMark = false
         deferredSpaceAfterNumber = false
         deferredSpaceFromKey = false
@@ -25834,6 +25887,9 @@ open class WMKeyboardService : InputMethodService() {
         val state = _uiState.value
         glueNextWord = false
         setNoSpaceArmed(false)
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
+        clearAutoInsertSession()
         // Enter belongs to whichever keyboard-owned field has the keys, and
         // never to the app behind the panel.
         if (captureEnter()) return
@@ -32124,6 +32180,92 @@ open class WMKeyboardService : InputMethodService() {
 
     /** The pause rescoring's job (see refreshStrip), one at a time. */
     private var pauseRevisionJob: Job? = null
+    private var autoInsertJob: Job? = null
+    private var autoInsertArmed = false
+    private var autoInsertSession: AutoInsertSession? = null
+
+    private fun cancelAutoInsertTimer() {
+        autoInsertJob?.cancel()
+        autoInsertJob = null
+    }
+
+    private fun clearAutoInsertSession(clearStrip: Boolean = false) {
+        if (autoInsertSession == null && _uiState.value.autoInsertedWord == null) return
+        autoInsertSession = null
+        _uiState.update {
+            if (clearStrip && composing.isEmpty()) {
+                it.copy(
+                    autoInsertedWord = null,
+                    suggestions = emptyList(),
+                    stripTyped = null,
+                )
+            } else {
+                it.copy(autoInsertedWord = null)
+            }
+        }
+    }
+
+    private fun scheduleAutoInsertIfArmed(
+        typed: String,
+        suggestions: List<String>,
+        autocorrectWord: String?,
+    ) {
+        cancelAutoInsertTimer()
+        if (!autoInsertArmed) return
+        val state = _uiState.value
+        if (!state.settings.suggestionStrip.autoInsertMode) return
+        if (typed.isEmpty() || composing.toString() != typed || composingPrefix.isNotEmpty()) return
+        if (state.secureField || state.stripSilenced || state.captureTarget() != null) return
+        if (!composesTypedWord(state) || inlineEmojiQuery() != null) return
+        val best = chooseAutoInsertCandidate(typed, suggestions, autocorrectWord) ?: return
+        val delayMs = state.settings.suggestionStrip.autoInsertDelayMs.toLong()
+        autoInsertJob = serviceScope.launch {
+            delay(delayMs)
+            performAutoInsert(typed, best, suggestions)
+        }
+    }
+
+    private fun performAutoInsert(
+        expectedTyped: String,
+        best: String,
+        suggestions: List<String>,
+    ) {
+        val state = _uiState.value
+        if (!autoInsertArmed || !state.settings.suggestionStrip.autoInsertMode) return
+        if (composing.toString() != expectedTyped || composingPrefix.isNotEmpty()) return
+        val ic = currentInputConnection ?: return
+        autoInsertArmed = false
+        val frozenSuggestions = buildAutoInsertSuggestions(expectedTyped, best, suggestions)
+        val committed = state.pickedText(best)
+        ic.commitText(committed, 1)
+        pendingWordSpace = false
+        deferredWordSpace = true
+        deferredSpaceAfterMark = false
+        deferredSpaceAfterNumber = false
+        deferredSpaceFromKey = false
+        armRevertGuard()
+        consumeShift()
+        composing = StringBuilder()
+        composingPrefix = ""
+        revision = null
+        autoInsertSession = AutoInsertSession(
+            originalTyped = expectedTyped,
+            insertedWord = committed,
+            suggestions = frozenSuggestions,
+            stripTyped = expectedTyped,
+        )
+        _uiState.update {
+            it.copy(
+                composingPreview = "",
+                suggestions = frozenSuggestions,
+                stripTyped = expectedTyped,
+                autocorrectWord = null,
+                autoInsertedWord = committed,
+                emojiSuggestions = emptyList(),
+                octopus = emptyMap(),
+            )
+        }
+    }
 
     /** The decoder's re-read of the word before ([applyRecheck]), one at a time. */
     private var recheckJob: Job? = null
@@ -39012,6 +39154,7 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun refreshStrip() {
+        if (autoInsertSession != null && composing.isEmpty()) return
         // Before anything else, so what the spacebar says about the letters
         // before this one is gone with them, early returns below or not.
         refreshSpacebarCorrection()
@@ -39389,7 +39532,9 @@ open class WMKeyboardService : InputMethodService() {
                 // (single letters, numbers, symbols, unknown words, etc.),
                 // unless they explicitly enabled skipTypedWord.
                 val slotTyped = if (typed.isNotEmpty()) typedSlotText(prefix, typedWord) else uncomposedTyped.orEmpty()
-                val keepTyped = !state.settings.suggestionStrip.skipTypedWord && slotTyped.isNotEmpty() &&
+                val keepTyped = (!state.settings.suggestionStrip.skipTypedWord ||
+                    state.settings.suggestionStrip.autoInsertMode) &&
+                    slotTyped.isNotEmpty() &&
                     state.composer.phoneticLanguage == null && completing == null &&
                     !state.secureField
                 fun withTyped(list: List<String>): List<String> =
@@ -39765,6 +39910,7 @@ open class WMKeyboardService : InputMethodService() {
             if (state.settings.correction.spacebarPreview) publishedHead = PublishedHead(composing, typed, head)
             previewPhoneticCommit(typed)
             refreshSpacebarCorrection()
+            scheduleAutoInsertIfArmed(typed, results, _uiState.value.autocorrectWord)
         }
     }
 
@@ -40414,6 +40560,8 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun handleSuggestionTapped(suggestion: String) {
+        cancelAutoInsertTimer()
+        autoInsertArmed = false
         clearStrictModeFeedback()
         noSpaceEndToArm()
         replacedGlideShape = null
@@ -40445,6 +40593,40 @@ open class WMKeyboardService : InputMethodService() {
         // edit in the service. A live buffer keeps its region, which is the
         // one the ordinary pick is *supposed* to replace.
         if (composing.isEmpty()) ic.finishComposingText()
+        autoInsertSession?.let { session ->
+            if (composing.isEmpty() && suggestion in session.suggestions) {
+                val before = ic.getTextBeforeCursor(session.insertedWord.length, 0)?.toString()
+                if (before == session.insertedWord) {
+                    val state = _uiState.value
+                    val replacement = if (suggestion == session.originalTyped) {
+                        session.originalTyped
+                    } else {
+                        state.pickedText(
+                            suggestion,
+                            caseLike(suggestion, session.insertedWord, state.language.letterCaseIsSpelling),
+                        )
+                    }
+                    if (replacement == session.insertedWord) return
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(session.insertedWord.length, 0)
+                    ic.commitText(replacement, 1)
+                    ic.endBatchEdit()
+                    pendingWordSpace = false
+                    deferredWordSpace = true
+                    deferredSpaceAfterMark = false
+                    deferredSpaceAfterNumber = false
+                    deferredSpaceFromKey = false
+                    armRevertGuard()
+                    autoInsertSession = session.swappedTo(replacement)
+                    _uiState.update { it.copy(autoInsertedWord = replacement) }
+                    return
+                } else {
+                    clearAutoInsertSession()
+                }
+            } else {
+                clearAutoInsertSession()
+            }
+        }
         phraseChip?.takeIf { it.chip == suggestion }?.let { offer ->
             phraseChip = null
             if (composing.isEmpty() && replacePhrase(ic, offer)) return
@@ -46062,6 +46244,8 @@ open class WMKeyboardService : InputMethodService() {
         // no longer: this word brings its own, or joins on as asked.
         val spaceOwed = deferredWordSpace
         deferredWordSpace = false
+        cancelAutoInsertTimer()
+        clearAutoInsertSession()
         deferredSpaceAfterMark = false
         deferredSpaceAfterNumber = false
         deferredSpaceFromKey = false
