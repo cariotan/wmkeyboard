@@ -4727,6 +4727,12 @@ private fun TopBar(
     onEmojiRowShown: () -> Unit = {},
     /** Downward flick on the strip: dismiss the keyboard (opt-in). */
     onSwipeDownHide: () -> Unit = {},
+    /**
+     * True while a dedicated toolbar row ([ToolsRow]) is visible and hosting
+     * the action chip area alongside the toolbar icons. When false, all action
+     * chips fall back to this suggestion strip so they are always reachable.
+     */
+    chipsOnToolbar: Boolean = false,
 ) {
     // The strip is what typing changes: this is where the live fields come in.
     val state = withLiveTyping(barState)
@@ -5571,9 +5577,12 @@ private fun TopBar(
                     onPanelChange(PanelMode.TOOLBOX)
                 }
                 StripChipsAndWords(state.settings.suggestionStrip.chipsAtEnd) {
-                    if (StripOfferChips(
+                    if (StripInlineControls(state, onStripOfferAction)) {
+                        return@StripChipsAndWords
+                    }
+                    if (!chipsOnToolbar && ActionOfferChips(
                             state, suggestionsShowing, onStripOfferAction, onDismissInlineSuggestions,
-                            onOtpAccept, onOtpDismiss, stickerOffer,
+                            onOtpAccept, onOtpDismiss, stickerOffer, inToolbar = false,
                         )
                     ) {
                         return@StripChipsAndWords
@@ -5582,7 +5591,7 @@ private fun TopBar(
                     // takes the whole strip the way autofill chips do. A keyword
                     // chip ("wiki" → open Wikipedia) only claims the space it needs,
                     // because the word being typed may simply be that word.
-                    val smart = state.smart
+                    val smart = if (chipsOnToolbar) null else state.smart
                     // A date read off a word still being spelled on a phonetic
                     // layout (Avro) stands beside the words too (#1766): they
                     // hold the word's spellings, and the user may want the
@@ -5596,13 +5605,14 @@ private fun TopBar(
                         !state.settings.suggestionStrip.scrollable &&
                         !state.composer.isConversion && !shownInlineEmoji && !glideStripOnly
                     val keywordInSlot = fixedStrip && keywordChip
-                    if (StripAnswerChips(
+                    if (!chipsOnToolbar && StripAnswerChips(
                             state, suggestionsShowing, recentClipChip, recentClipsBar, smart, keywordChip, keywordInSlot,
                             StripAnswerCallbacks(
                                 onToolTap, onSmartOpen, onSmartAccept, vocab, onDismissInlineSuggestions,
                                 onClipboardSuggestion, onClipboardSuggestionDismiss, onClipboardEntity,
                                 onRecentClipsToggle,
                             ),
+                            inToolbar = false,
                         )
                     ) {
                         return@StripChipsAndWords
@@ -5611,10 +5621,7 @@ private fun TopBar(
                     // place of them: it cost a request and may be wrong.
                     // Drawn faded in the field instead, where the display setting says
                     // inline and it fit there whole.
-                    val aiSuggest = state.aiSuggest?.trimStart()?.takeUnless {
-                        it.isEmpty() || state.aiSuggestInline &&
-                            state.settings.ai.stripSuggestDisplay == AiSuggestDisplay.INLINE
-                    }
+                    val aiSuggest = if (chipsOnToolbar) null else visibleAiSuggest(state)
                     // Or after them, kept in view at the end of the row with the
                     // words scrolling in what is left (#1087). With the chips at
                     // the far end it is one of them, so this stays out of the way.
@@ -5839,16 +5846,103 @@ private val KANJI_FORM_NAMES = setOf("旧字体", "新字体", "舊字體", "新
 // forever. Each of these compiles on its own, well under the limit; the two
 // that can claim the row say so by returning true.
 
-/** The offers that come before the words: autofill, the morse readout, the code and download chips. */
-@Composable
-private fun RowScope.StripOfferChips(
+/**
+ * Whether the dedicated toolbar row ([ToolsRow]) should host the action chip
+ * area alongside the toolbar icons. Falls back to the suggestion strip when no
+ * dedicated toolbar row is visible or while customizing in the toolbox.
+ */
+internal fun actionChipsOnToolbar(
+    toolsRowHost: Boolean,
+    placement: ToolbarPlacement,
+    toolsRowOpen: Boolean,
+    stripGivenToCapture: Boolean,
+    panel: PanelMode,
+): Boolean {
+    if (!toolsRowHost) return false
+    val visible = placement == ToolbarPlacement.ALWAYS_ROW || toolsRowOpen || stripGivenToCapture
+    return visible && panel != PanelMode.TOOLBOX
+}
+
+/** Max width for the shared action chip area on [ToolsRow], leaving room for toolbar icons. */
+internal fun toolbarChipAreaMaxWidthDp(screenWidthDp: Int): Float =
+    (screenWidthDp * 0.48f).coerceIn(150f, 260f)
+
+/** Visible AI continuation chip text, or null when empty or shown inline in the field. */
+internal fun visibleAiSuggest(state: KeyboardUiState): String? =
+    state.aiSuggest?.trimStart()?.takeUnless {
+        it.isEmpty() || state.aiSuggestInline &&
+            state.settings.ai.stripSuggestDisplay == AiSuggestDisplay.INLINE
+    }
+
+/** True when a higher-priority chip occupies the chip area and should dismiss [KeyboardUiState.wordAddUndo]. */
+internal fun wordAddUndoBusy(state: KeyboardUiState): Boolean =
+    state.autofillChips.isNotEmpty() ||
+        state.wmPassChips != null ||
+        (state.passwordManager.app != null && state.showsPasswordManagerChip()) ||
+        state.otpSuggestion != null ||
+        state.deletionUndo != null ||
+        state.aiRewriteUndo ||
+        state.todoDueChip != null ||
+        state.status.chip != null ||
+        state.snippetOffers != null ||
+        state.learnOffer != null ||
+        state.sandboxOffer != null ||
+        state.glideWordListOffer != null ||
+        state.conversionPackOffer?.let { CjkDictCatalog.byId(it) } != null ||
+        state.glideSearchChip != null ||
+        state.zawgyiOffer != null ||
+        (state.stickerOffer != null && stickerStripShows(state)) ||
+        state.sendLinkOffer != null ||
+        state.smart != null ||
+        state.vocabDaily != null ||
+        (state.settings.clipboard.suggestRecent && state.clipboardSuggestion != null) ||
+        state.smartReplyChips.isNotEmpty()
+
+/** Whether any action chip is currently ready to draw in [ToolbarActionChips]. */
+internal fun hasToolbarActionChip(
     state: KeyboardUiState,
     suggestionsShowing: Boolean,
+    hasClipStripActions: Boolean,
+): Boolean {
+    if (state.autofillChips.isNotEmpty()) return true
+    if (state.wmPassChips != null && !suggestionsShowing) return true
+    if (state.passwordManager.app != null && state.showsPasswordManagerChip()) return true
+    if (state.otpSuggestion != null) return true
+    if (state.deletionUndo != null) return true
+    if (state.aiRewriteUndo) return true
+    if (state.todoDueChip != null) return true
+    if (state.status.chip != null && !suggestionsShowing) return true
+    if (state.snippetOffers != null) return true
+    if (state.learnOffer != null) return true
+    if (state.sandboxOffer != null) return true
+    if (state.glideWordListOffer != null) return true
+    if (state.conversionPackOffer?.let { CjkDictCatalog.byId(it) } != null) return true
+    if (state.glideSearchChip != null) return true
+    if (state.zawgyiOffer != null) return true
+    if (state.stickerOffer != null && stickerStripShows(state)) return true
+    if (state.wordAddUndo != null) return true
+    if (state.sendLinkOffer != null) return true
+    if (state.smart != null) return true
+    if (state.vocabDaily != null) return true
+    if (state.clipboardUndo != null && state.panel != PanelMode.CLIPBOARD && hasClipStripActions) return true
+    val recentClipsBar = state.recentClipsOpen &&
+        state.clipboardItems.any { !it.sensitive && (it.kind == ClipKind.IMAGE || it.kind.isTextual && it.text.isNotBlank()) }
+    if (recentClipsBar) return true
+    if (state.settings.clipboard.suggestRecent && state.clipboardSuggestion != null) return true
+    if (state.smartReplyChips.isNotEmpty() && !suggestionsShowing) return true
+    if (state.smart == null && visibleAiSuggest(state) != null) return true
+    return false
+}
+
+/**
+ * Script/encoding toggles and live dead-key/braille/morse readouts that always
+ * stay on the suggestion strip beside the words. Returns true when a full-width
+ * live readout (braille, morse, SOS) claims the rest of the strip.
+ */
+@Composable
+private fun RowScope.StripInlineControls(
+    state: KeyboardUiState,
     onStripOfferAction: (StripOfferAction) -> Unit,
-    onDismissInlineSuggestions: () -> Unit,
-    onOtpAccept: (NotificationOtp) -> Unit,
-    onOtpDismiss: () -> Unit,
-    stickerOffer: StickerOfferCallbacks,
 ): Boolean {
     // Bengali's ANSI button: on every Bengali layout once Bengali's
     // screen allows ANSI output, lit while the layouts write it. Beside
@@ -5916,61 +6010,6 @@ private fun RowScope.StripOfferChips(
         ) {
             onStripOfferAction(StripOfferAction.ToggleTraditional)
         }
-    }
-    // Autofill chips take the whole strip while they are up: they
-    // answer the field directly ("use this saved login"), which beats
-    // any word the dictionary could offer, and they are transient —
-    // dismissed, or gone as soon as the field is left. Smart replies
-    // off the same API do *not* get this treatment; they are handled
-    // further down, beside the words.
-    if (state.autofillChips.isNotEmpty()) {
-        InlineChipRow(
-            chips = state.autofillChips,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .clickable { onDismissInlineSuggestions() }
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.ime_autofill_dismiss_desc),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        return true
-    }
-    // A field of WM Pass's own: the buttons beside it, Scan the card or a
-    // Wi-Fi network from a code or from the phone (#1077). Ahead of the
-    // password manager chip, which would only open the app the person is
-    // already typing in. The words take the row back once they come.
-    val wmPassChips = state.wmPassChips
-    if (wmPassChips != null && !suggestionsShowing) {
-        com.wasimaster.wmkeyboard.ime.ui.wmpass.WmPassStripChips(wmPassChips, Modifier.weight(1f).padding(horizontal = 4.dp))
-        return true
-    }
-    // No saved login came up by itself in a password field (#1003), or the
-    // Fill password tool was tapped (#1627), whose request for one the app
-    // may not act on: the chip opens the manager to copy one from instead.
-    val passwordManager = state.passwordManager.app
-    if (passwordManager != null && state.showsPasswordManagerChip()) {
-        OfferChip(
-            label = if (state.passwordManager.tool) {
-                stringResource(R.string.ime_password_manager_chip_wm_pass)
-            } else {
-                stringResource(R.string.ime_password_manager_chip, passwordManager)
-            },
-            icon = Icons.Outlined.Password,
-            declineDescription = stringResource(R.string.ime_password_manager_dismiss_desc),
-            onAccept = { onStripOfferAction(StripOfferAction.OpenPasswordManager) },
-            onDecline = { onStripOfferAction(StripOfferAction.DismissPasswordManager) },
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        return true
     }
     // A dead key is armed: show which accent the next letter will
     // take, otherwise the keyboard looks like it swallowed a press.
@@ -6053,6 +6092,87 @@ private fun RowScope.StripOfferChips(
         }
         return true
     }
+    return false
+}
+
+/**
+ * The action/offer chips: autofill, password manager, OTP, undo chips, todo,
+ * status, snippet/learn/download/Zawgyi offers, sticker strip offer, and
+ * unknown-word-add undo. Hosted on [ToolsRow] when [inToolbar] is true, or
+ * on the suggestion strip as fallback.
+ */
+@Composable
+private fun RowScope.ActionOfferChips(
+    state: KeyboardUiState,
+    suggestionsShowing: Boolean,
+    onStripOfferAction: (StripOfferAction) -> Unit,
+    onDismissInlineSuggestions: () -> Unit,
+    onOtpAccept: (NotificationOtp) -> Unit,
+    onOtpDismiss: () -> Unit,
+    stickerOffer: StickerOfferCallbacks,
+    inToolbar: Boolean = false,
+): Boolean {
+    val wordAddUndo = state.wordAddUndo
+    if (wordAddUndo != null && wordAddUndoBusy(state)) {
+        SideEffect { onStripOfferAction(StripOfferAction.DismissWordAddUndo) }
+    }
+    val chipsAtEnd = state.settings.suggestionStrip.chipsAtEnd
+    val besideWordsFlag = suggestionsShowing && !inToolbar
+    // Autofill chips take the whole strip while they are up: they
+    // answer the field directly ("use this saved login"), which beats
+    // any word the dictionary could offer, and they are transient —
+    // dismissed, or gone as soon as the field is left. Smart replies
+    // off the same API do *not* get this treatment; they are handled
+    // further down, beside the words.
+    if (state.autofillChips.isNotEmpty()) {
+        InlineChipRow(
+            chips = state.autofillChips,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clickable { onDismissInlineSuggestions() }
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.ime_autofill_dismiss_desc),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        return true
+    }
+    // A field of WM Pass's own: the buttons beside it, Scan the card or a
+    // Wi-Fi network from a code or from the phone (#1077). Ahead of the
+    // password manager chip, which would only open the app the person is
+    // already typing in. The words take the row back once they come.
+    val wmPassChips = state.wmPassChips
+    if (wmPassChips != null && !suggestionsShowing) {
+        com.wasimaster.wmkeyboard.ime.ui.wmpass.WmPassStripChips(wmPassChips, Modifier.weight(1f).padding(horizontal = 4.dp))
+        return true
+    }
+    // No saved login came up by itself in a password field (#1003), or the
+    // Fill password tool was tapped (#1627), whose request for one the app
+    // may not act on: the chip opens the manager to copy one from instead.
+    val passwordManager = state.passwordManager.app
+    if (passwordManager != null && state.showsPasswordManagerChip()) {
+        OfferChip(
+            label = if (state.passwordManager.tool) {
+                stringResource(R.string.ime_password_manager_chip_wm_pass)
+            } else {
+                stringResource(R.string.ime_password_manager_chip, passwordManager)
+            },
+            icon = Icons.Outlined.Password,
+            declineDescription = stringResource(R.string.ime_password_manager_dismiss_desc),
+            onAccept = { onStripOfferAction(StripOfferAction.OpenPasswordManager) },
+            onDecline = { onStripOfferAction(StripOfferAction.DismissPasswordManager) },
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        return true
+    }
     // A one-time code lifted from a just-arrived notification. It
     // outranks every chip below: the code is the reason the user is on
     // this field, and it expires while everything else can wait. Only
@@ -6060,33 +6180,28 @@ private fun RowScope.StripOfferChips(
     // the same code with more context than the keyboard has.
     val otpSuggestion = state.otpSuggestion
     if (otpSuggestion != null) {
-        val otpShares = suggestionsShowing || state.smartReplyChips.isNotEmpty()
+        val otpShares = inToolbar || suggestionsShowing || state.smartReplyChips.isNotEmpty()
         OtpSuggestionChip(
             otp = otpSuggestion,
             onAccept = { onOtpAccept(otpSuggestion) },
             onDismiss = onOtpDismiss,
             // Stretched across the strip, there would be no far end to sit at.
-            stretch = !otpShares && !state.settings.suggestionStrip.chipsAtEnd,
-            modifier = if (otpShares || state.settings.suggestionStrip.chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 180.dp).padding(horizontal = 4.dp)
+            stretch = !otpShares && !chipsAtEnd,
+            modifier = if (otpShares || chipsAtEnd) {
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 180.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!otpShares) return true
+        if (inToolbar || !otpShares) return true
     }
-    // With the chips at the far end (#1066), a chip alone on the strip stays
-    // its own width there, as the code chip above does: stretched across the
-    // row it had no far end to sit at, and its text started at the left
-    // whenever no words were up (#413).
-    val chipsAtEnd = state.settings.suggestionStrip.chipsAtEnd
     // What backspace just took, offered back (Telegram, Priyanshu Mishra), and
     // once it is back, offered for deleting again. Beside the words while
     // there are any, since the word being typed may be what comes next;
     // across the strip when there are none, the field just emptied.
     val deletion = state.deletionUndo
     if (deletion != null) {
-        val shares = suggestionsShowing || state.smart != null
+        val shares = inToolbar || suggestionsShowing || state.smart != null
         val label = when {
             deletion.text.isEmpty() && deletion.redo -> stringResource(R.string.ime_delete_redo_plain)
             deletion.text.isEmpty() -> stringResource(R.string.ime_delete_undo_plain)
@@ -6101,18 +6216,18 @@ private fun RowScope.StripOfferChips(
             onDecline = { onStripOfferAction(StripOfferAction.DismissDeleteUndo) },
             stretch = !shares && !chipsAtEnd,
             modifier = if (shares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 200.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 200.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!shares) return true
+        if (inToolbar || !shares) return true
     }
     // The text an AI result replaced, offered back for a few seconds (#1813).
     // Here rather than only on the AI panel, which is closed by then, and the
     // keyboard's own way back for an app that has no undo of its own.
     if (state.aiRewriteUndo) {
-        val shares = suggestionsShowing || state.smart != null
+        val shares = inToolbar || suggestionsShowing || state.smart != null
         OfferChip(
             label = stringResource(R.string.ime_ai_undo_rewrite),
             icon = Icons.AutoMirrored.Outlined.Undo,
@@ -6121,12 +6236,12 @@ private fun RowScope.StripOfferChips(
             onDecline = { onStripOfferAction(StripOfferAction.DismissAiRewriteUndo) },
             stretch = !shares && !chipsAtEnd,
             modifier = if (shares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 200.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 200.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!shares) return true
+        if (inToolbar || !shares) return true
     }
     // A task that has fallen due. Below a code, which expires, and above
     // everything else, which is still there after it is dealt with.
@@ -6149,7 +6264,7 @@ private fun RowScope.StripOfferChips(
     // carry on typing it if the answer is no.
     val snippetOffer = state.snippetOffers
     if (snippetOffer != null) {
-        val offerShares = suggestionsShowing || state.smart != null
+        val offerShares = inToolbar || suggestionsShowing || state.smart != null
         val single = snippetOffer.isSingle()
         SnippetOfferRow(
             offers = snippetOffer,
@@ -6157,14 +6272,14 @@ private fun RowScope.StripOfferChips(
             stretch = !offerShares && single && !chipsAtEnd,
             modifier = if (offerShares || chipsAtEnd) {
                 Modifier
-                    .besideWords(suggestionsShowing)
+                    .besideWords(besideWordsFlag)
                     .widthIn(max = if (single) 200.dp else 280.dp)
                     .padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!offerShares) return true
+        if (inToolbar || !offerShares) return true
     }
     // A word nothing recognises, asking whether it belongs in the
     // dictionary. Shares the row like the snippet offer above and for
@@ -6172,26 +6287,26 @@ private fun RowScope.StripOfferChips(
     // text either way, so the candidates keep working while it waits.
     val learnOffer = state.learnOffer
     if (snippetOffer == null && learnOffer != null) {
-        val learnShares = suggestionsShowing || state.smart != null
+        val learnShares = inToolbar || suggestionsShowing || state.smart != null
         LearnWordChip(
             word = learnOffer,
             onAccept = { onStripOfferAction(StripOfferAction.Accept()) },
             onDecline = { onStripOfferAction(StripOfferAction.Decline) },
             stretch = !learnShares && !chipsAtEnd,
             modifier = if (learnShares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 210.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 210.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!learnShares) return true
+        if (inToolbar || !learnShares) return true
     }
     // The sandbox ladder asking whether to climb a rung. Behind the
     // other two: it is about a setting rather than about the text on
     // screen, so it waits until nothing more immediate is asking.
     val sandboxOffer = state.sandboxOffer
     if (snippetOffer == null && learnOffer == null && sandboxOffer != null) {
-        val sandboxShares = suggestionsShowing || state.smart != null
+        val sandboxShares = inToolbar || suggestionsShowing || state.smart != null
         OfferChip(
             label = stringResource(
                 when (sandboxOffer) {
@@ -6206,12 +6321,12 @@ private fun RowScope.StripOfferChips(
             onExplain = { onStripOfferAction(StripOfferAction.Explain) },
             stretch = !sandboxShares && !chipsAtEnd,
             modifier = if (sandboxShares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 210.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 210.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!sandboxShares) return true
+        if (inToolbar || !sandboxShares) return true
     }
     // A language with no word list cannot glide, and a swipe going
     // nowhere looks like a broken keyboard (#219). Behind the other
@@ -6220,7 +6335,7 @@ private fun RowScope.StripOfferChips(
     // page, where the list downloads.
     val wordListOffer = state.glideWordListOffer
     if (snippetOffer == null && learnOffer == null && sandboxOffer == null && wordListOffer != null) {
-        val wordListShares = suggestionsShowing || state.smart != null
+        val wordListShares = inToolbar || suggestionsShowing || state.smart != null
         OfferChip(
             label = stringResource(
                 if (state.wordListOfferIsPhonetic) {
@@ -6236,12 +6351,12 @@ private fun RowScope.StripOfferChips(
             onDecline = { onStripOfferAction(StripOfferAction.Decline) },
             stretch = !wordListShares && !chipsAtEnd,
             modifier = if (wordListShares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 260.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 260.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!wordListShares) return true
+        if (inToolbar || !wordListShares) return true
     }
     // The same chip for the other missing download: a conversion IME
     // whose pack was never fetched types the reading and offers no
@@ -6253,7 +6368,7 @@ private fun RowScope.StripOfferChips(
     if (snippetOffer == null && learnOffer == null && sandboxOffer == null &&
         wordListOffer == null && packOffer != null
     ) {
-        val packShares = suggestionsShowing || state.smart != null
+        val packShares = inToolbar || suggestionsShowing || state.smart != null
         OfferChip(
             label = stringResource(
                 // The word pairs improve conversion; it works without them.
@@ -6270,12 +6385,12 @@ private fun RowScope.StripOfferChips(
             onDecline = { onStripOfferAction(StripOfferAction.Decline) },
             stretch = !packShares && !chipsAtEnd,
             modifier = if (packShares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 260.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 260.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!packShares) return true
+        if (inToolbar || !packShares) return true
     }
     // A word a swipe wrote, being read back: the chip hands that
     // stroke to every word list at once, which is what the sandbox
@@ -6296,6 +6411,7 @@ private fun RowScope.StripOfferChips(
             onAccept = { onStripOfferAction(StripOfferAction.Accept()) },
             onDismiss = { onStripOfferAction(StripOfferAction.Decline) },
         )
+        if (inToolbar) return true
     }
     // Zawgyi found where Unicode was expected: text just pasted, or the field
     // the user is typing Burmese into. After every chip about the word being
@@ -6304,7 +6420,7 @@ private fun RowScope.StripOfferChips(
     if (snippetOffer == null && learnOffer == null && sandboxOffer == null &&
         wordListOffer == null && packOffer == null && searchChip == null && zawgyiOffer != null
     ) {
-        val zawgyiShares = suggestionsShowing || state.smart != null
+        val zawgyiShares = inToolbar || suggestionsShowing || state.smart != null
         OfferChip(
             label = stringResource(
                 if (zawgyiOffer is ZawgyiOffer.Pasted) R.string.ime_zawgyi_paste_offer else R.string.ime_zawgyi_field_offer,
@@ -6315,12 +6431,12 @@ private fun RowScope.StripOfferChips(
             onDecline = { onStripOfferAction(StripOfferAction.Decline) },
             stretch = !zawgyiShares && !chipsAtEnd,
             modifier = if (zawgyiShares || chipsAtEnd) {
-                Modifier.besideWords(suggestionsShowing).widthIn(max = 260.dp).padding(horizontal = 4.dp)
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 260.dp).padding(horizontal = 4.dp)
             } else {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
             },
         )
-        if (!zawgyiShares) return true
+        if (inToolbar || !zawgyiShares) return true
     }
     // Stickers of the user's own that the text before the cursor asked
     // for (#329), in the two styles that put them here rather than in
@@ -6334,36 +6450,26 @@ private fun RowScope.StripOfferChips(
             callbacks = stickerOffer,
             modifier = Modifier.padding(start = 4.dp),
         )
+        if (inToolbar) return true
     }
     // An unknown word tapped on the strip was added to the personal dictionary.
     // Lingers until the keyboard closes or another chip needs the chip area.
-    val wordAddUndo = state.wordAddUndo
-    if (wordAddUndo != null) {
-        val chipAreaBusy = otpSuggestion != null || deletion != null || state.aiRewriteUndo ||
-            snippetOffer != null || learnOffer != null || sandboxOffer != null ||
-            wordListOffer != null || packOffer != null || searchChip != null ||
-            zawgyiOffer != null || (stickerOfferNow != null && stickerStripShows(state)) ||
-            state.sendLinkOffer != null || state.smart != null ||
-            state.clipboardSuggestion != null || state.smartReplyChips.isNotEmpty()
-        if (chipAreaBusy) {
-            SideEffect { onStripOfferAction(StripOfferAction.DismissWordAddUndo) }
-        } else {
-            val shares = suggestionsShowing
-            OfferChip(
-                label = stringResource(R.string.ime_word_add_undo_chip, wordAddUndo),
-                icon = Icons.AutoMirrored.Outlined.Undo,
-                declineDescription = stringResource(R.string.ime_word_add_undo_dismiss_desc),
-                onAccept = { onStripOfferAction(StripOfferAction.UndoWordAdd) },
-                onDecline = { onStripOfferAction(StripOfferAction.DismissWordAddUndo) },
-                stretch = !shares && !chipsAtEnd,
-                modifier = if (shares || chipsAtEnd) {
-                    Modifier.besideWords(suggestionsShowing).widthIn(max = 220.dp).padding(horizontal = 4.dp)
-                } else {
-                    Modifier.weight(1f).padding(horizontal = 4.dp)
-                },
-            )
-            if (!shares) return true
-        }
+    if (wordAddUndo != null && !wordAddUndoBusy(state)) {
+        val shares = inToolbar || suggestionsShowing
+        OfferChip(
+            label = stringResource(R.string.ime_word_add_undo_chip, wordAddUndo),
+            icon = Icons.AutoMirrored.Outlined.Undo,
+            declineDescription = stringResource(R.string.ime_word_add_undo_dismiss_desc),
+            onAccept = { onStripOfferAction(StripOfferAction.UndoWordAdd) },
+            onDecline = { onStripOfferAction(StripOfferAction.DismissWordAddUndo) },
+            stretch = !shares && !chipsAtEnd,
+            modifier = if (shares || chipsAtEnd) {
+                Modifier.besideWords(besideWordsFlag).widthIn(max = 220.dp).padding(horizontal = 4.dp)
+            } else {
+                Modifier.weight(1f).padding(horizontal = 4.dp)
+            },
+        )
+        if (inToolbar || !shares) return true
     }
     return false
 }
@@ -6392,6 +6498,7 @@ private fun RowScope.StripAnswerChips(
     keywordChip: Boolean,
     keywordInSlot: Boolean,
     callbacks: StripAnswerCallbacks,
+    inToolbar: Boolean = false,
 ): Boolean {
     // A copy the keyboard just made privately holds the row over a smart
     // chip too, until the next key (#679). So does the row of recent copies,
@@ -6407,6 +6514,7 @@ private fun RowScope.StripAnswerChips(
     val onClipboardSuggestionDismiss = callbacks.onClipboardSuggestionDismiss
     val onClipboardEntity = callbacks.onClipboardEntity
     val onRecentClipsToggle = callbacks.onRecentClipsToggle
+    val besideWordsFlag = suggestionsShowing && !inToolbar
     // A Send link just copied (#729): offered first, since it is why the
     // user came back to this field, and it goes stale on its own.
     val sendOffer = state.sendLinkOffer
@@ -6419,7 +6527,7 @@ private fun RowScope.StripAnswerChips(
             onDismiss = { sendAct(com.wasimaster.wmkeyboard.ime.send.SendAction.DismissOffer) },
             modifier = Modifier.panelOrigin().padding(horizontal = 4.dp),
         )
-        if (!suggestionsShowing) return true
+        if (inToolbar || !suggestionsShowing) return true
     }
     if (shownSmart != null) {
         // Opening runs in two halves: the service clears the trigger
@@ -6488,17 +6596,19 @@ private fun RowScope.StripAnswerChips(
             onNext = LocalAiSuggest.current.onSmartNext,
         )
     }
-    if (shownSmart != null && !keywordChip) {
+    if (shownSmart != null && (inToolbar || !keywordChip)) {
         // The last copy shares the row with the answer (#612) rather than
         // waiting for it to go: both are things the user may want next.
-        val copy = state.clipboardSuggestion
-        if (recentClipChip && copy != null) {
-            ClipboardSuggestionChip(
-                clip = copy,
-                onPaste = { callbacks.onClipboardSuggestion(copy) },
-                onDismiss = callbacks.onClipboardSuggestionDismiss,
-                modifier = Modifier.widthIn(max = 120.dp).padding(end = 4.dp),
-            )
+        if (!inToolbar) {
+            val copy = state.clipboardSuggestion
+            if (recentClipChip && copy != null) {
+                ClipboardSuggestionChip(
+                    clip = copy,
+                    onPaste = { callbacks.onClipboardSuggestion(copy) },
+                    onDismiss = callbacks.onClipboardSuggestionDismiss,
+                    modifier = Modifier.widthIn(max = 120.dp).padding(end = 4.dp),
+                )
+            }
         }
         return true
     }
@@ -6515,6 +6625,7 @@ private fun RowScope.StripAnswerChips(
             },
             onDismiss = vocab.onDailyDismiss,
         )
+        if (inToolbar) return true
     }
     // Platform smart replies. They share the row rather than claiming
     // it: a proposed reply is a suggestion like any other, and the user
@@ -6562,7 +6673,7 @@ private fun RowScope.StripAnswerChips(
     val clipActions = LocalClipStripActions.current
     if (stripUndo != null && clipActions != null) {
         ClipStripUndoChip(stripUndo.items.size, clipActions.onUndo, Modifier.padding(horizontal = 4.dp))
-        if (!suggestionsShowing) return true
+        if (inToolbar || !suggestionsShowing) return true
     }
     val clipBarChips = if (recentClipsBar) {
         state.clipboardItems
@@ -6707,8 +6818,9 @@ private fun RowScope.StripAnswerChips(
                 modifier = chipModifier,
             )
         }
-        if (clipChipShares) {
-            clipChip(Modifier.besideWords(suggestionsShowing).widthIn(max = 160.dp).padding(horizontal = 4.dp))
+        if (inToolbar || clipChipShares) {
+            clipChip(Modifier.besideWords(besideWordsFlag).widthIn(max = 160.dp).padding(horizontal = 4.dp))
+            if (inToolbar) return true
         } else {
             // Alone on the strip it still sizes to what it holds
             // (#519): a four-letter copy is a short pill, not a bar
@@ -14619,6 +14731,8 @@ private fun ToolsRow(
     drag: ToolDragController,
     /** A swipe down on the row's toolbox button, to close a row that opens on demand (#970). */
     onToolboxSwipeDown: (() -> Unit)? = null,
+    /** Action chip area shared alongside the toolbar icons when active. */
+    actionChips: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val direction = if (toolbarReadsRtl(state)) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
@@ -14634,6 +14748,124 @@ private fun ToolsRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToolbarRow(state, onPanelChange, onToolTap, drag, onToolboxSwipeDown = onToolboxSwipeDown)
+            actionChips?.invoke(this)
+        }
+    }
+}
+
+/**
+ * Shared action chip area on [ToolsRow], sitting alongside the toolbar icons.
+ * Subscribes to [withLiveTyping] locally so per-keystroke updates (smart hits,
+ * sticker offers) do not recompose [ToolbarRow]. Emits nothing when no action
+ * chip is active so the toolbar keeps its full width at rest.
+ */
+@Composable
+private fun RowScope.ToolbarActionChips(
+    barState: KeyboardUiState,
+    onToolTap: (ToolbarTool) -> Unit,
+    onStripOfferAction: (StripOfferAction) -> Unit,
+    onDismissInlineSuggestions: () -> Unit,
+    onOtpAccept: (NotificationOtp) -> Unit,
+    onOtpDismiss: () -> Unit,
+    stickerOffer: StickerOfferCallbacks,
+    onSmartOpen: () -> Unit,
+    onSmartAccept: () -> Unit,
+    vocab: VocabCallbacks,
+    onClipboardSuggestion: (ClipItem) -> Unit,
+    onClipboardSuggestionDismiss: () -> Unit,
+    onClipboardEntity: (ClipEntity) -> Unit,
+    onRecentClipsToggle: () -> Unit,
+) {
+    val state = withLiveTyping(barState)
+    val suggestionsShowing = state.suggestions.isNotEmpty() || state.emojiSuggestions.isNotEmpty()
+    val clipActions = LocalClipStripActions.current
+    if (!hasToolbarActionChip(state, suggestionsShowing, hasClipStripActions = clipActions != null)) return
+    val recentClipChip = state.settings.clipboard.suggestRecent && state.clipboardSuggestion != null
+    val recentClipsBar = state.recentClipsOpen &&
+        state.clipboardItems.any { !it.sensitive && (it.kind == ClipKind.IMAGE || it.kind.isTextual && it.text.isNotBlank()) }
+    val pasteClip: (ClipItem) -> Unit = { clip ->
+        if (state.captureTarget() != null && clipActions != null) {
+            clipActions.onFieldPaste(clip)
+        } else {
+            onClipboardSuggestion(clip)
+        }
+    }
+    val dismissClip: () -> Unit = {
+        if (state.captureTarget() != null && clipActions != null) {
+            clipActions.onDismiss()
+        } else {
+            onClipboardSuggestionDismiss()
+        }
+    }
+    val maxChipWidth = toolbarChipAreaMaxWidthDp(LocalConfiguration.current.screenWidthDp).dp
+    val chipDirection = if (
+        state.script.direction == TextDirection.RTL && state.settings.suggestionStrip.rtlWordsFromRight
+    ) {
+        LayoutDirection.Rtl
+    } else {
+        LayoutDirection.Ltr
+    }
+    VerticalDivider(
+        modifier = Modifier.height(20.dp),
+        thickness = SuggestionDividerWidth,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+    CompositionLocalProvider(LocalLayoutDirection provides chipDirection) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = maxChipWidth)
+                .fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (ActionOfferChips(
+                    state = state,
+                    suggestionsShowing = suggestionsShowing,
+                    onStripOfferAction = onStripOfferAction,
+                    onDismissInlineSuggestions = onDismissInlineSuggestions,
+                    onOtpAccept = onOtpAccept,
+                    onOtpDismiss = onOtpDismiss,
+                    stickerOffer = stickerOffer,
+                    inToolbar = true,
+                )
+            ) {
+                return@Row
+            }
+            if (StripAnswerChips(
+                    state = state,
+                    suggestionsShowing = suggestionsShowing,
+                    recentClipChip = recentClipChip,
+                    recentClipsBar = recentClipsBar,
+                    smart = state.smart,
+                    keywordChip = true,
+                    keywordInSlot = false,
+                    callbacks = StripAnswerCallbacks(
+                        onToolTap = onToolTap,
+                        onSmartOpen = onSmartOpen,
+                        onSmartAccept = onSmartAccept,
+                        vocab = vocab,
+                        onDismissInlineSuggestions = onDismissInlineSuggestions,
+                        onClipboardSuggestion = pasteClip,
+                        onClipboardSuggestionDismiss = dismissClip,
+                        onClipboardEntity = onClipboardEntity,
+                        onRecentClipsToggle = onRecentClipsToggle,
+                    ),
+                    inToolbar = true,
+                )
+            ) {
+                return@Row
+            }
+            val aiSuggest = visibleAiSuggest(state)
+            if (aiSuggest != null && state.smart == null) {
+                val actions = LocalAiSuggest.current
+                AiSuggestionChip(
+                    text = aiSuggest,
+                    reduceMotion = state.settings.reduceMotion,
+                    onAccept = actions.onTap,
+                    onSuppress = actions.onHold,
+                    onWord = actions.onWord,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
     }
 }
@@ -18353,7 +18585,11 @@ internal fun captureStripHeight(state: KeyboardUiState): Dp = when {
  * must never reach the app behind the panel.
  */
 @Composable
-private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
+private fun CaptureStrip(
+    state: KeyboardUiState,
+    capture: CaptureCallbacks,
+    chipsOnToolbar: Boolean = false,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -18369,7 +18605,7 @@ private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
         // copies when asked for (a flick, the tool), over the words, and the
         // last copy beside them. A press types the copy into this field.
         val clipActions = LocalClipStripActions.current
-        val fieldClips = if (clipActions != null && state.recentClipsOpen) {
+        val fieldClips = if (!chipsOnToolbar && clipActions != null && state.recentClipsOpen) {
             state.clipboardItems
                 .filter { it.kind.isTextual && !it.sensitive && it.text.isNotBlank() }
                 .sortedByDescending { it.timestamp }
@@ -18377,9 +18613,13 @@ private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
         } else {
             emptyList()
         }
-        val lastCopy = state.clipboardSuggestion?.takeIf {
-            clipActions != null && state.settings.clipboard.suggestRecent &&
-                it.kind.isTextual && !it.sensitive && it.text.isNotBlank()
+        val lastCopy = if (chipsOnToolbar) {
+            null
+        } else {
+            state.clipboardSuggestion?.takeIf {
+                clipActions != null && state.settings.clipboard.suggestRecent &&
+                    it.kind.isTextual && !it.sensitive && it.text.isNotBlank()
+            }
         }
         // The snippets to pick from, while the Snippets button has them up
         // (#1847). Another box, or a letter, puts them away.
@@ -18423,7 +18663,7 @@ private fun CaptureStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
         } else if (snippetsOpen) {
             CaptureSnippetRow(state, onPick = { snippetsOpen = false; capture.onSnippet(it) }, onClose = { snippetsOpen = false })
         } else {
-            val wordAddUndo = state.wordAddUndo
+            val wordAddUndo = if (chipsOnToolbar) null else state.wordAddUndo
             if (clipActions != null && lastCopy != null) {
                 ClipboardSuggestionChip(
                     clip = lastCopy,
@@ -18509,14 +18749,14 @@ internal fun clipWriteStripShown(state: KeyboardUiState): Boolean =
 
 /** The clip's suggestions in the strip's row (#1635), at the height the strip has there. */
 @Composable
-private fun ClipWriteStrip(state: KeyboardUiState, capture: CaptureCallbacks) {
+private fun ClipWriteStrip(state: KeyboardUiState, capture: CaptureCallbacks, chipsOnToolbar: Boolean = false) {
     if (!clipWriteStripShown(state)) return
     val settings = state.settings
     val height = if (settings.toolbarBehavior.enabled) topBarHeight(settings) else settings.toolbarHeightDp.dp
     Box(
         Modifier.fillMaxWidth().height(height),
         contentAlignment = Alignment.Center,
-    ) { CaptureStrip(state, capture) }
+    ) { CaptureStrip(state, capture, chipsOnToolbar = chipsOnToolbar) }
 }
 
 /**
@@ -18998,6 +19238,13 @@ private fun KeyboardBody(
             val toolsRowHost = placement.isOwnRow && !toolsColumn &&
                 state.settings.toolbarBehavior.enabled &&
                 !fullBleed && !emojiSearching && !clipboardSearching && !lockHidden
+            val chipsOnToolbar = actionChipsOnToolbar(
+                toolsRowHost = toolsRowHost,
+                placement = placement,
+                toolsRowOpen = toolsRowOpen,
+                stripGivenToCapture = stripGivenToCapture,
+                panel = state.panel,
+            )
             // What the row measures to, from the settings alone: [ToolsRow] is
             // a [topBarHeight] Row and nothing else. The frame holds this much
             // open while the row is closed, so it has to be the row's height
@@ -19086,7 +19333,7 @@ private fun KeyboardBody(
                             // off that one would go to the app. Dictation's own
                             // bar, which has no words, still takes it below.
                             state.clipWriteInOwnRow && !(state.voiceStripShown() && !state.voiceChipOnly()) ->
-                                ClipWriteStrip(state, capture)
+                                ClipWriteStrip(state, capture, chipsOnToolbar = chipsOnToolbar)
                             // Before every other case, the toolbar's own
                             // visibility included: the word card has handed
                             // the keys to this bar, so it is the only thing
@@ -19113,7 +19360,7 @@ private fun KeyboardBody(
                                 Box(
                                     Modifier.fillMaxWidth().height(topBarHeight(state.settings)),
                                     contentAlignment = Alignment.Center,
-                                ) { CaptureStrip(state, capture) }
+                                ) { CaptureStrip(state, capture, chipsOnToolbar = chipsOnToolbar) }
                             }
                             else -> {
                                 // Avro's candidate list, when the phonetic layout's
@@ -19160,6 +19407,7 @@ private fun KeyboardBody(
                                         onOtpDismiss = onOtpDismiss,
                                         onEmojiRowShown = onEmojiRowShown,
                                         onSwipeDownHide = onHideKeyboard,
+                                        chipsOnToolbar = chipsOnToolbar,
                                     ) }
                                 }
                                 // At the start of the strip, when the recent
@@ -19288,6 +19536,28 @@ private fun KeyboardBody(
                                     state, onPanelChange, onToolTap, drag,
                                     onToolboxSwipeDown = { toolsRowOpen = false }.takeIf {
                                         placement == ToolbarPlacement.ON_DEMAND_ROW
+                                    },
+                                    actionChips = if (chipsOnToolbar) {
+                                        {
+                                            ToolbarActionChips(
+                                                barState = state,
+                                                onToolTap = onToolTap,
+                                                onStripOfferAction = onStripOfferAction,
+                                                onDismissInlineSuggestions = onDismissInlineSuggestions,
+                                                onOtpAccept = onOtpAccept,
+                                                onOtpDismiss = onOtpDismiss,
+                                                stickerOffer = toolHold.stickerOffer,
+                                                onSmartOpen = onSmartOpen,
+                                                onSmartAccept = onSmartAccept,
+                                                vocab = toolHold.vocab,
+                                                onClipboardSuggestion = onClipboardItem,
+                                                onClipboardSuggestionDismiss = onClipboardSuggestionDismiss,
+                                                onClipboardEntity = onClipboardEntity,
+                                                onRecentClipsToggle = onRecentClipsToggle,
+                                            )
+                                        }
+                                    } else {
+                                        null
                                     },
                                 )
                             }
@@ -20271,7 +20541,7 @@ private fun KeyboardBody(
                 if (state.typingTestActive && state.settings.typingTest.suggestions) {
                     TypingTestStrip(state, onTypingTestAction)
                 } else if (captureStripShown(state)) {
-                    CaptureStrip(state, capture)
+                    CaptureStrip(state, capture, chipsOnToolbar = chipsOnToolbar)
                 } else if (stackedStrip) {
                     BarRowSlot(BarRow.TOPBAR)
                 }
