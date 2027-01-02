@@ -1665,6 +1665,7 @@ internal fun TypingSuggestionsSettings(
                 subtitle = stringResource(R.string.typing_suggestion_overflow_subtitle),
                 info = stringResource(R.string.typing_suggestion_overflow_info),
                 options = listOf(
+                    SuggestionOverflow.SMART to stringResource(R.string.typing_suggestion_overflow_smart),
                     SuggestionOverflow.MIDDLE to stringResource(R.string.typing_suggestion_overflow_middle),
                     SuggestionOverflow.END to stringResource(R.string.typing_suggestion_overflow_end),
                 ),

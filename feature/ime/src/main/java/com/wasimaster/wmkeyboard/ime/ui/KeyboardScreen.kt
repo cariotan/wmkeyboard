@@ -5774,6 +5774,8 @@ internal fun CachedTextLine(
     // The caller measured this very text and style with [naturalLine]: where
     // that fits, it is the layout to draw, and nothing is laid out again.
     natural: Boolean = false,
+    // Full unshortened label for accessibility when [text] has been pre-shortened.
+    semanticText: AnnotatedString = text,
 ) {
     val measurer = cache ?: LocalStripTextMeasurer.current ?: rememberTextMeasurer()
     // The composition's density, not the layout scope's: the cache compares
@@ -5786,7 +5788,7 @@ internal fun CachedTextLine(
     val laidOut = remember { mutableStateOf<TextLayoutResult?>(null) }
     Spacer(
         modifier
-            .semantics { this.text = text }
+            .semantics { this.text = semanticText }
             .layout { measurable, constraints ->
                 fun measured(style: TextStyle) = measurer.measure(
                     text = text,
@@ -7587,7 +7589,7 @@ internal fun RowScope.LatinSuggestionChips(
     /** Which optional items the held-word menu may show (#99). */
     menuItems: Set<WordMenuItem> = emptySet(),
     /** Where a word still too long after shrinking is cut. */
-    overflow: SuggestionOverflow = SuggestionOverflow.MIDDLE,
+    overflow: SuggestionOverflow = SuggestionOverflow.SMART,
     /**
      * Lay out all [slotCount] slots whatever the number of words, so no word
      * moves because another one is missing (#513). See [fixedSlotOrder].
@@ -7762,6 +7764,92 @@ internal fun RowScope.LatinSuggestionChips(
         // Where each word is, for a glide lifted on it (#1386).
         val glideTargets = LocalGlideStripTargets.current
         val gapCutout = LocalSplitGapCutout.current
+        // Smart shortening inspects the visible strip together so similar
+        // overflowing words do not collapse to identical letters.
+        val smartLabels: List<String>? = if (overflow == SuggestionOverflow.SMART && !scrollable && shown.isNotEmpty()) {
+            remember(
+                shown, parts, casedWords, expansions, shiftState, shareWidths, textWidth,
+                baseSize, otherSize, largeLines, baseStyle, fitting, primaryIndex, rankMarks,
+                textPadding, density, direction,
+            ) {
+                val items = shown.mapIndexed { index, suggestion ->
+                    if (suggestion == null || EmojiGraphemes.isEmojiOnly(suggestion) || expansions[suggestion] != null) {
+                        StripShortenItem(
+                            text = suggestion.orEmpty(),
+                            availableWidthPx = 0f,
+                            measureWidth = { 0f },
+                            eligible = false,
+                        )
+                    } else {
+                        val display = casedWords[suggestion]
+                            ?: displayCaseForShift(parts[suggestion] ?: suggestion, shiftState)
+                        val primary = index == primaryIndex
+                        val rank = if (rankMarks.isEmpty()) {
+                            0
+                        } else {
+                            rankMarks[com.wasimaster.wmkeyboard.core.prediction.WordKey.of(suggestion)] ?: 0
+                        }
+                        val line = when {
+                            largeLines == null -> null
+                            primary -> largeLines.best
+                            else -> largeLines.others
+                        }
+                        val slotSize = line?.size ?: if (primary) baseSize else otherSize
+                        val markRoom = if (line != null && rank != 0) {
+                            (RankMarkReach - textPadding).coerceAtLeast(0.dp)
+                        } else {
+                            0.dp
+                        }
+                        val slotTextWidth = shareWidths?.getOrNull(index)
+                            ?.let { (it - textPadding * 2).coerceAtLeast(0.dp) }
+                            ?: textWidth
+                        val wordWidthPx = with(density) { (slotTextWidth - markRoom * 2).coerceAtLeast(0.dp).toPx() }
+                        val weight = stripWordWeight(primary)
+                        val lineStyle = baseStyle.onLargeLine(line)
+                        val fullStyle = stripWordStyle(lineStyle, slotSize, null, weight)
+                        val naturalWidth = measurer
+                            .naturalLine(AnnotatedString(display), fullStyle, density, direction)
+                            .size.width.toFloat()
+                        val fit = fitSuggestionText(
+                            measuredWidthPx = naturalWidth,
+                            availableWidthPx = wordWidthPx,
+                            fitting = fitting,
+                            plainShare = line?.plainShare ?: 1f,
+                        )
+                        val fittedStyle = stripWordStyle(
+                            if (fit.condensed) {
+                                lineStyle.copy(
+                                    textGeometricTransform = TextGeometricTransform(scaleX = fit.scaleX),
+                                    letterSpacing = 0.sp,
+                                )
+                            } else {
+                                lineStyle
+                            },
+                            slotSize * fit.fontScale,
+                            null,
+                            weight,
+                        )
+                        StripShortenItem(
+                            text = display,
+                            availableWidthPx = wordWidthPx,
+                            measureWidth = { candidate ->
+                                if (candidate == display && fit.fontScale == 1f && !fit.condensed) {
+                                    naturalWidth
+                                } else {
+                                    measurer
+                                        .naturalLine(AnnotatedString(candidate), fittedStyle, density, direction)
+                                        .size.width.toFloat()
+                                }
+                            },
+                            eligible = true,
+                        )
+                    }
+                }
+                smartShortenStrip(items)
+            }
+        } else {
+            null
+        }
         // One slot: its divider, then the word. A lambda so the two row shapes
         // below draw identical slots.
         val slot: @Composable RowScope.(Int, String?) -> Unit = slot@{ index, suggestion ->
@@ -8016,8 +8104,14 @@ internal fun RowScope.LatinSuggestionChips(
                         plainShare = line?.plainShare ?: 1f,
                     )
                 }
+                val drawnLabel = if (smartLabels != null && !isEmoji && expansions[suggestion] == null) {
+                    AnnotatedString(smartLabels[index])
+                } else {
+                    label
+                }
                 CachedTextLine(
-                    text = label,
+                    text = drawnLabel,
+                    semanticText = label,
                     modifier = suggestionMotion(suggestion, index)
                         .onLargeLine(line, fit.fontScale)
                         .padding(horizontal = textPadding + markRoom),
@@ -8045,11 +8139,11 @@ internal fun RowScope.LatinSuggestionChips(
                         },
                         slotSize * fit.fontScale, family, weight,
                     ),
-                    natural = fit.fontScale == 1f && !fit.condensed,
+                    natural = fit.fontScale == 1f && !fit.condensed && drawnLabel == label,
                     // Cutting the middle keeps the word's ending, which is
                     // what tells "international" from "internationally".
                     overflow = when (overflow) {
-                        SuggestionOverflow.MIDDLE -> TextOverflow.MiddleEllipsis
+                        SuggestionOverflow.SMART, SuggestionOverflow.MIDDLE -> TextOverflow.MiddleEllipsis
                         SuggestionOverflow.END -> TextOverflow.Ellipsis
                     },
                 )

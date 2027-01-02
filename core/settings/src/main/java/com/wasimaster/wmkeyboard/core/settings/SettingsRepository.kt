@@ -13202,10 +13202,12 @@ enum class LearnFromTextSort { MOST_FREQUENT, TEXT_ORDER, ALPHABETICAL }
 
 /**
  * Where a suggestion too long for its slot, even after shrinking, is cut.
+ * [SMART] keeps both ends and shifts the cut (or opens a middle window) when
+ * similar suggestions on the strip would otherwise shorten to the same letters;
  * [MIDDLE] keeps both ends of the word ("Punct…tion"), as Gboard does; [END]
  * keeps only its start ("Punctuat…").
  */
-enum class SuggestionOverflow { MIDDLE, END }
+enum class SuggestionOverflow { SMART, MIDDLE, END }
 
 /**
  * What the strip offers after a space, before the next word's first letter.
@@ -13555,7 +13557,7 @@ data class SuggestionStripSettings(
      * [SuggestionOverflow]). Has no effect on a scrolling strip, where every
      * word keeps its natural width.
      */
-    val overflow: SuggestionOverflow = SuggestionOverflow.MIDDLE,
+    val overflow: SuggestionOverflow = SuggestionOverflow.SMART,
     /**
      * Keep potentially-offensive words out of the suggestion strip and never
      * autocorrect a neutral typo into one. On by default (as AOSP ships it); the

@@ -3426,6 +3426,7 @@ private object AssistantRows16 : AssistantRows() {
         choice(
             48, "suggestion_overflow", R.string.typing_suggestion_overflow_title,
             listOf(
+                "SMART" to R.string.typing_suggestion_overflow_smart,
                 "MIDDLE" to R.string.typing_suggestion_overflow_middle,
                 "END" to R.string.typing_suggestion_overflow_end,
             ),
