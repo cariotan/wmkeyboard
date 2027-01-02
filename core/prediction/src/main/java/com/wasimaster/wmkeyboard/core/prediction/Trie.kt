@@ -19,6 +19,44 @@ interface WordSource {
     fun walkers(): List<TrieWalker> = emptyList()
 
     /**
+     * Whether this source holds [word] in any letter case. Bundled lists are
+     * lower-cased when packed, but imported lists — Hunspell `.dic` files and
+     * plain word lists with proper nouns or acronyms like `Naruto` or `GitHub`
+     * — keep their original capitals in the trie, so a lower-case lookup misses
+     * them unless the walk tries both cases of each character.
+     */
+    fun containsIgnoringCase(word: String, turkicCase: Boolean = false): Boolean {
+        if (contains(word)) return true
+        if (word.isEmpty()) return false
+        val ws = walkers()
+        if (ws.isEmpty()) return false
+        fun walk(walker: TrieWalker, node: Int, index: Int): Boolean {
+            if (index == word.length) return walker.isWord(node)
+            val ch = word[index]
+            val lower = when {
+                !turkicCase -> ch.lowercaseChar()
+                ch == 'I' -> '\u0131'
+                ch == '\u0130' -> 'i'
+                else -> ch.lowercaseChar()
+            }
+            val upper = when {
+                !turkicCase -> lower.uppercaseChar()
+                lower == 'i' -> '\u0130'
+                lower == '\u0131' -> 'I'
+                else -> lower.uppercaseChar()
+            }
+            val loChild = walker.child(node, lower)
+            if (loChild >= 0 && walk(walker, loChild, index + 1)) return true
+            if (upper != lower) {
+                val upChild = walker.child(node, upper)
+                if (upChild >= 0 && walk(walker, upChild, index + 1)) return true
+            }
+            return false
+        }
+        return ws.any { walk(it, it.root, 0) }
+    }
+
+    /**
      * How many words the source holds. The glide's context blend reads it to
      * tell the small bundled lists its weight was fitted on from the large
      * downloaded ones, where the same shift can go the other way (#1240).

@@ -3889,10 +3889,10 @@ class SuggestionEngine(
      * word out of Android's dictionary itself.
      */
     fun inDictionaries(word: String, includePlatform: Boolean = true): Boolean =
-        activeDictionary.contains(word) || customDictionary.contains(word) ||
+        activeDictionary.contains(word) || customDictionary.containsIgnoringCase(word, turkicCase) ||
             (includePlatform && systemDictionary.contains(word)) ||
             (englishAsSecondary && !englishSources && dictionary.contains(word)) ||
-            secondaryDictionaries.any { it.source.contains(word) }
+            secondaryDictionaries.any { it.source.containsIgnoringCase(word, turkicCase) }
 
     /**
      * Whether a language other than English, among those being typed, lists
@@ -3904,11 +3904,11 @@ class SuggestionEngine(
         val lower = word.lowered()
         fun english(langId: String) = langId.substringBefore('_').substringBefore('-') == EN
         if (primaryLanguageId.isNotEmpty() && !english(primaryLanguageId) &&
-            (activeDictionary.contains(lower) || customDictionary.contains(lower))
+            (activeDictionary.contains(lower) || customDictionary.containsIgnoringCase(lower, turkicCase))
         ) {
             return true
         }
-        return secondaryDictionaries.any { !english(it.langId) && it.source.contains(lower) }
+        return secondaryDictionaries.any { !english(it.langId) && it.source.containsIgnoringCase(lower, turkicCase) }
     }
 
     /**
